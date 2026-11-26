@@ -217,3 +217,43 @@ CLOSE 同样 2 个。也就是说，面板在动、对话区没有动。
 护栏同时做了两处**度量修正**（不是放宽阈值）：M2 只统计 300ms 那条 padding 过渡（1ms 闸门与它同元素同属性）；M5 的「无残留」改为「与连点前的声明一致」——owner（pinned-summary/widgets）合法写入的 `padding-right:0px !important` 不应被本模块删除。
 
 最终结果：`node scripts/verify-panel-squeeze-motion.cjs --session 移植` → **PASSED，0 failure**。摘要：open 臂正文列 29 个宽度、close 9–11 个；`pad 1–2 / var 1 / dock 0(open 为 keyframe) 或 1(close)`，起点差 ≤0.5ms、终点差 ≤14.3ms；scroll border box 全程 1425 不漂移、正文右缘 0 帧越界；`userW` 与 `prose max-width` 稳定回到产品值（748/640）；连点后无残留、无 pageerror。构建：副本 tsdown/tsc 均 exit 0，`lib/client.js` 247.9KB；live `lib/` 仍未动。
+
+## 10. 方向调整：从「内容盒 pinch」改成「最终宽度 + transform 滑行」（2026-11-26 下午第二轮）
+
+### 10.1 为什么换
+
+pinch 虽然同步、不跳、无残留（第 9.5 节全部通过），但它本质上在**每帧改内容盒宽度**：长会话上每一帧都是一次重排/重算（历史实测 60–150ms/次），open 只有 9 个几何状态、3 个 ~100ms 的 LoAF。用户的原话是「动作本身不应该有大量负载，希望帧数稳定」。隔离实例上的原型（`.tmp-slide-trace.cjs` 的 `SLIDE_INSTALL`）证明另一条路可行：宽度只变一次（commit 帧），之后只用合成器 `transform` 滑行。
+
+### 10.2 新机制（`instant-track.ts: beginSlide`）
+
+1. click capture：pin `_scrollBody`（`border-box` + 当前宽 + 同内容盒的 padding，`transition:none`），保证 commit 帧内容盒不缩窄。
+2. commit 的微任务（**必须确认 track 真的变了才启动**，该 observer 也会被产品写在 scrollBody 上的 `--dsh-composer-height` 等样式唤醒）：
+   - 先**抬 pin、在未 pin 的窄布局里读目标几何**（顺序是硬要求：宽 pin 下正文列被 `max-width` 顶到 640，而静止态是 588，先 pin 再读会冻结错宽度）；
+   - 有 `restingByState` 缓存就用缓存（close 的 commit 帧读数会晚一帧：640/670 vs 616/748）；
+   - 无缓存时按 rAF 重读最多 6 帧，直到几何与 click 时不同再起跑（首个状态付这一枪，之后都命中缓存）。
+3. 起跑：重 pin 成 `max(前后宽)` + 产品 padding，正文列/胶囊设为**最终宽度**，量一次未 transform 的 base left，`translateX(start→end)` 300ms；`transitionend`（+550ms 兜底）一次性还原所有内联。
+4. 复用：hold 命中不启动、`data-rightbar-instant/fullscreen/dragging`、窗口 resize、连点（每次 click 先同步 stop）、`pinchWrites` 注册表 + `endToggle` sweep、track 二次变化即停。
+
+`beginPinch` 保留为**不可达**回滚路径（本次唯一生效路径是 `beginSlide`）；`data-om-slide` 属性记录运行轨迹（`wire/start/cached:*/(cached:no 时最多 6 帧)run:<滑行数>/<host 数>`），因为本宿主会吞掉 `console.info`，隔离验证只能靠它。
+
+### 10.3 实测（隔离实例 19387，1707×1067，`--session 移植`，`scripts/verify-panel-squeeze-motion.cjs`）
+
+```
+PASSED — panel squeeze motion (0 failure(s))   92 条 PASS
+open#1/2/3: 左缘 24 / 61 / 64 个绘制状态；正文列宽度 [640] / [588] / [588]（最终 588）
+close#1/2/3: 左缘 45 / 60 / 58 个绘制状态；宽度 [748] / [748] / [748]（最终 748）
+M2a: prose/capsule/dock 起点差 0.0–0.5ms；M2b 终点差 ≤ 20ms 内
+M3: viewport border box 全程 1425；正文 0 帧越出视口盒（右侧被面板盖住是设计，不是裁切）
+M4: 无内联残留，--dsh-chat-user-width 回到产品值（640/748）
+M5: 五连点后声明与连点前一致、无 pageerror
+M6: 开合窗口内 navigator 发布 0 次
+```
+
+三条 open 臂正文列宽度都是 [588]（=最终值）：目标几何在**抬 pin 后的窄布局**里读取，宽 pin 下正文列会被 max-width 顶到 640。**close 方向始终走缓存**（进 open 时 `rememberResting()` 已记录收起态 616/748），三条 close 臂末帧都精确。
+
+### 10.4 取舍与残余（如实写）
+
+1. **宽度在 commit 帧一次性变窄**（正文列 748→640→588 的那一次 reflow）不可避免：产品的 `--dsh-chat-user-width` 就是在这个 commit 写进去的。换来的是之后 300ms 内**零布局**——左缘 24–64 个绘制状态、LoAF 只在 commit。
+2. `beginPinch` 内容盒方案代码仍在文件里但没有调用路径；如果以后要回去，改 `instant-track.ts` 里 `beginSlide(` 那一处 wire 即可。
+3. 首次进入某状态的 open/close 可能比后续慢 1–6 帧（缓存未命中时的重读循环），之后命中 `restingByState`。
+4. live `lib/` 仍未动；桌面端要看到效果需要 rebuild + 重载（`apply-harmonizer-build.cmd`）。

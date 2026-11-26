@@ -289,6 +289,8 @@ const IN_PAGE_REST = () => {
       transition: scroll.style.getPropertyValue('transition'),
     } : null,
     ownerTransition: owner ? owner.style.transition : '',
+    proseInline: prose ? `${prose.style.width}|${prose.style.maxWidth}|${prose.style.marginLeft}|${prose.style.marginRight}|${prose.style.transform}|${prose.style.transition}` : '',
+    capsuleInline: capsule ? `${capsule.style.width}|${capsule.style.maxWidth}|${capsule.style.marginLeft}|${capsule.style.marginRight}|${capsule.style.transform}|${capsule.style.transition}` : '',
     instant: document.documentElement.hasAttribute('data-enhc-instant'),
     opening: document.documentElement.hasAttribute('data-enhc-opening'),
     errors: window.__omErrors || [],
@@ -310,7 +312,7 @@ const widths = (samples, key) => samples.filter((f) => f[key] !== null).map((f) 
 const distinct = (values) => [...new Set(values.map((v) => Math.round(v * 10) / 10))]
 const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
 /** The inline declarations of the viewport, as one comparable string. */
-const inlineOf = (state) => JSON.stringify(state.inline || {})
+const inlineOf = (state) => JSON.stringify({ scroll: state.inline || {}, prose: state.proseInline, capsule: state.capsuleInline })
 /** The contract for a teardown: the page is left as it was found. */
 const sameInline = (a, b) => inlineOf(a) === inlineOf(b)
 
@@ -386,14 +388,21 @@ const closedTrack = (track) => /minmax\(0px,\s*0px\)\s*$/.test(track || '')
     const samples = trace.samples
     const clicked = samples.findIndex((f) => f.t >= trace.clickedAt - 1)
     const windows = samples.slice(Math.max(0, clicked), samples.length)
-    const proseW = distinct(widths(windows, 'prose'))
-    const capsuleW = distinct(widths(windows, 'capsule'))
-    const seatW = distinct(widths(windows, 'seat'))
-    note(`${label}: prose ${proseW.length} widths (${proseW.map((v) => Math.round(v)).join(',')})`)
-    note(`${label}: capsule ${capsuleW.length} widths, seat ${seatW.length} widths (${seatW.map((v) => Math.round(v)).join(',')})`)
-    check(`${label} M1a. the transcript takes >= 4 distinct widths`, proseW.length >= 4, `${proseW.length}`)
-    check(`${label} M1b. the composer takes >= 4 distinct widths`, capsuleW.length >= 4, `${capsuleW.length}`)
-    check(`${label} M1c. the seat takes >= 2 distinct widths`, seatW.length >= 2, `${seatW.length}`)
+    // The slide contract: the LEFT EDGE travels in >=4 painted states while the
+    // width is already the final one — one reflow in the commit frame, then
+    // compositor-only motion.
+    const proseL = distinct(windows.filter((f) => f.prose !== null).map((f) => f.prose[0]))
+    const capsuleL = distinct(windows.filter((f) => f.capsule !== null).map((f) => f.capsule[0]))
+    note(`${label}: prose ${proseL.length} left edges, capsule ${capsuleL.length} left edges`)
+    check(`${label} M1a. the transcript left edge travels in >= 4 painted states`, proseL.length >= 4, `${proseL.length} (${proseL.map((v) => Math.round(v)).join(',')})`)
+    check(`${label} M1b. the composer left edge travels in >= 4 painted states`, capsuleL.length >= 4, `${capsuleL.length}`)
+    const settledProseW = after.prose === null ? 0 : after.prose[1]
+    const widthDuring = widths(windows.filter((f) => f.scrollWidthInline !== ''), 'prose')
+    check(
+      `${label} M1c. the transcript width is CONSTANT at the final width while sliding`,
+      widthDuring.length > 0 && widthDuring.every((w) => near(w, settledProseW, 1)),
+      `${JSON.stringify([...new Set(widthDuring.map((w) => Math.round(w)))])} vs final ${Math.round(settledProseW)}`,
+    )
 
     // First painted frame after the click must still be the PRE-toggle geometry.
     const first = windows[0]
@@ -425,34 +434,36 @@ const closedTrack = (track) => /minmax\(0px,\s*0px\)\s*$/.test(track || '')
       `${JSON.stringify([...new Set(scrollWidths.map((w) => Math.round(w)))])} vs wider ${Math.round(wider)} (${scrollWidths.length} frames)`,
     )
     const escaped = windows.filter((f) => f.prose !== null && f.scroll !== null && f.prose[2] > f.scroll[2] + 1)
-    check(`${label} M3b. the transcript is never painted outside the viewport`, escaped.length === 0, `${escaped.length} frames`)
+    // The right panel COVERS the strip beyond its own left edge — that is the
+    // design, not a clip. What must not happen is the payload painted outside the
+    // viewport's box (`_scrollBody` is overflow-x: clip, so exceeding it is a cut).
+    check(`${label} M3b. the transcript is never painted outside the viewport box`, escaped.length === 0, `${escaped.length} frames`)
 
     // M2: one clock. `transitionrun` for the three channels.
     const runs = trace.events.filter((e) => e.kind === 'transitionrun')
     const runOf = (predicate) => runs.filter(predicate).map((e) => e.t)
-    // Only the pinch's own 300ms padding transition: the gate flattens a
-    // reservation transition to 1ms on the same element/property, and that one
-    // is the snap, not the squeeze.
-    const padRun = runOf((e) => e.label === 'scroll' && e.prop === 'padding-right' && e.dur > 30)
-    const varRun = runOf((e) => e.label === 'owner' && e.prop === '--dsh-chat-user-width')
+    // The slide's channels: the two payload transforms plus the panel's own
+    // slide (an OPEN's dock is a keyframe, so its channel is absent there).
+    const proseRun = runOf((e) => e.label === 'prose' && e.prop === 'transform')
+    const capsuleRun = runOf((e) => e.label === 'capsule' && e.prop === 'transform')
     const dockRun = runOf((e) => e.label === 'dock' && e.prop === 'transform')
-    const parts = [padRun[0], varRun[0], dockRun[0]].filter((v) => v !== undefined)
+    const parts = [proseRun[0], capsuleRun[0], dockRun[0]].filter((v) => v !== undefined)
     const spread = parts.length > 1 ? Math.max(...parts) - Math.min(...parts) : 0
     check(
       `${label} M2a. padding / measure / panel start on one clock (<=2ms)`,
-      padRun.length > 0 && varRun.length > 0 && (arm.expectOpen || dockRun.length > 0) && spread <= 2,
-      `pad ${padRun.length} var ${varRun.length} dock ${dockRun.length}, spread ${spread.toFixed(1)}ms`,
+      proseRun.length > 0 && capsuleRun.length > 0 && (arm.expectOpen || dockRun.length > 0) && spread <= 2,
+      `prose ${proseRun.length} capsule ${capsuleRun.length} dock ${dockRun.length}, spread ${spread.toFixed(1)}ms`,
     )
     const ends = trace.events.filter((e) => e.kind === 'transitionend')
-    const padEnd = ends.filter((e) => e.label === 'scroll' && e.prop === 'padding-right').map((e) => e.t)
-    const varEnd = ends.filter((e) => e.label === 'owner' && e.prop === '--dsh-chat-user-width').map((e) => e.t)
+    const proseEnd = ends.filter((e) => e.label === 'prose' && e.prop === 'transform').map((e) => e.t)
+    const capsuleEnd = ends.filter((e) => e.label === 'capsule' && e.prop === 'transform').map((e) => e.t)
     const dockEnd = ends.filter((e) => e.label === 'dock' && e.prop === 'transform').map((e) => e.t)
-    const endParts = [padEnd[0], varEnd[0], dockEnd[0]].filter((v) => v !== undefined)
+    const endParts = [proseEnd[0], capsuleEnd[0], dockEnd[0]].filter((v) => v !== undefined)
     const endSpread = endParts.length > 1 ? Math.max(...endParts) - Math.min(...endParts) : 0
     check(
       `${label} M2b. the three channels end together (<=20ms)`,
-      padEnd.length > 0 && varEnd.length > 0 && endSpread <= 20,
-      `pad ${padEnd.length} var ${varEnd.length} dock ${dockEnd.length}, spread ${endSpread.toFixed(1)}ms`,
+      proseEnd.length > 0 && capsuleEnd.length > 0 && endSpread <= 20,
+      `prose ${proseEnd.length} capsule ${capsuleEnd.length} dock ${dockEnd.length}, spread ${endSpread.toFixed(1)}ms`,
     )
     const durations = [...new Set(ends.map((e) => e.elapsed))]
     note(`${label}: transitionend elapsed ${JSON.stringify(durations)}ms`)

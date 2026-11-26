@@ -1045,6 +1045,261 @@ function beginPinch(scroll: HTMLElement, owner: HTMLElement | null, frame: HTMLE
 }
 
 /**
+ * The slide: pin the clip wide, land both payload boxes on their FINAL width in
+ * the commit frame, and move them by `transform` only.
+ *
+ * This replaces the pinch above (kept unreachable as the rollback path) because
+ * the pinch resized the content box every frame: on a long conversation that is a
+ * full relayout per painted frame (measured 60-150ms per step, 9 geometry states
+ * per open, 3 LoAFs of ~100ms). A compositor `transform` costs no layout: the
+ * prototype measured 20 distinct left edges per 300ms toggle, payload width
+ * constant, LoAFs only on the commit itself.
+ *
+ * The trade is stated, not hidden: the payload WIDTH changes once, in the commit
+ * frame (one reflow, unavoidable — the product writes the new
+ * `--dsh-chat-user-width` there), and the box is then SLID into place at that
+ * final width. The clip stays pinned at the wider of the two viewport widths for
+ * the whole slide, so nothing is painted clipped.
+ *
+ * Geometry: the end state is the product's own resting box. On an OPEN the commit
+ * frame is exact. On a CLOSE the product publishes `--dsh-chat-user-width` later
+ * than one frame (measured: 640/670 in and after the commit frame vs 616/748
+ * resting), so the target comes from the per-state cache (`resolveResting`); a
+ * state with no cache yet can lose up to one frame of accuracy and is documented
+ * as such.
+ */
+function beginSlide(
+  scroll: HTMLElement,
+  frame: HTMLElement | null,
+  hosts: Array<{ selector: string; el: HTMLElement | null; before: { left: number; width: number } }>,
+  resolveResting: () => Array<{ left: number; width: number } | null> | null,
+): Pinch {
+  const beforeWidth = scroll.offsetWidth
+  const beforePadding = readPadRight(scroll)
+  const writes: PinchEntry[] = []
+  const write = (el: HTMLElement, property: string, value: string): void => {
+    let entry = writes.find((item) => item.el === el && item.property === property)
+    if (entry === undefined) {
+      entry = { el, property, saved: readInline(el, property), last: value, wrote: new Set([value]) }
+      writes.push(entry)
+      pinchWrites.add(entry)
+    } else {
+      entry.last = value
+      entry.wrote.add(value)
+    }
+    el.style.setProperty(property, value, 'important')
+  }
+  const clear = (el: HTMLElement, property: string): void => {
+    el.style.removeProperty(property)
+    const entry = writes.find((item) => item.el === el && item.property === property)
+    if (entry !== undefined) entry.last = ''
+  }
+
+  let state: 'held' | 'running' | 'done' = 'held'
+  let endTimer = 0
+  let commitTimer = 0
+  let trackObserver: MutationObserver | null = null
+  let onEnd: ((event: TransitionEvent) => void) | null = null
+
+  const stop = (): void => {
+    if (state === 'done') return
+    state = 'done'
+    window.clearTimeout(endTimer)
+    window.clearTimeout(commitTimer)
+    if (trackObserver !== null) {
+      trackObserver.disconnect()
+      trackObserver = null
+    }
+    if (onEnd !== null) {
+      scroll.removeEventListener('transitionend', onEnd)
+      const first = hosts[0]?.el
+      if (first !== undefined && first !== null) first.removeEventListener('transitionend', onEnd)
+      onEnd = null
+    }
+    releasePinchWrites()
+    writes.length = 0
+  }
+
+  /** Drop every property `slideOne` may have written on one host. */
+  const resetHost = (el: HTMLElement): void => {
+    for (const property of ['transition', 'width', 'max-width', 'margin-left', 'margin-right', 'transform']) {
+      const entry = writes.find((item) => item.el === el && item.property === property)
+      if (entry !== undefined) clear(el, property)
+    }
+  }
+
+  /**
+   * Land one payload box on its final width and slide it into place.
+   *
+   * @returns false when the box could not be measured, or when it is already
+   *   where it belongs.
+   */
+  const slideOne = (
+    host: { selector: string; el: HTMLElement | null; before: { left: number; width: number } },
+    target: { left: number; width: number } | null,
+  ): boolean => {
+    // The product may re-render the payload on the commit that this slide starts
+    // in, so the live node is re-resolved here instead of trusting the click-time
+    // element (an element that got replaced is disconnected and slides nothing —
+    // measured: `run:0`, both hosts detached).
+    const el = document.querySelector<HTMLElement>(host.selector) ?? host.el
+    if (el === null || !el.isConnected) return false
+    // Final width, instant: this is the one reflow of the toggle and it has to
+    // happen in the commit frame, or the box would re-wrap while it slides.
+    write(el, 'transition', 'none')
+    write(el, 'width', `${target === null ? host.before.width : target.width}px`)
+    write(el, 'max-width', 'none')
+    write(el, 'margin-left', 'auto')
+    write(el, 'margin-right', 'auto')
+    clear(el, 'transform')
+    void el.offsetWidth
+    const base = el.getBoundingClientRect().left
+    const startTx = host.before.left - base
+    const endTx = (target === null ? host.before.left : target.left) - base
+    if (Math.abs(endTx - startTx) < 0.5) {
+      document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide') || '') + ';zero:' + Math.round(startTx) + ',' + Math.round(endTx) + ',b' + Math.round(base) + ',w' + Math.round(host.before.left) + ',t' + Math.round(target === null ? -9999 : target.left)))
+      resetHost(el)
+      return false
+    }
+    write(el, 'transform', `translateX(${startTx}px)`)
+    void el.offsetWidth
+    write(el, 'transition', `transform ${PINCH_MS}ms ${PINCH_EASING}`)
+    write(el, 'transform', `translateX(${endTx}px)`)
+    return true
+  }
+
+  const run = (
+    targets: Array<{ left: number; width: number } | null>,
+    targetScrollWidth: number,
+    targetPadding: number,
+  ): void => {
+    const clip = Math.max(beforeWidth, targetScrollWidth)
+    // Re-pin the viewport wide with the product's own padding: the content box
+    // then stays the full wide one for the whole slide.
+    write(scroll, 'box-sizing', 'border-box')
+    write(scroll, 'width', `${clip}px`)
+    write(scroll, 'padding-right', `${targetPadding}px`)
+    void scroll.offsetWidth
+    let moving = 0
+    hosts.forEach((host, index) => {
+      if (slideOne(host, targets[index] ?? null)) moving += 1
+    })
+    document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide')||'') + ';' + ('run:' + moving + '/' + hosts.length)))
+    if (moving === 0) {
+      stop()
+      return
+    }
+    const first = hosts[0] === undefined
+      ? null
+      : document.querySelector<HTMLElement>(hosts[0].selector) ?? hosts[0].el
+    const firstEl = first ?? null
+    onEnd = (event: TransitionEvent): void => {
+      if (event.target !== firstEl || event.propertyName !== 'transform') return
+      stop()
+    }
+    if (firstEl !== null) firstEl.addEventListener('transitionend', onEnd)
+    endTimer = window.setTimeout(stop, PINCH_MS + PINCH_SETTLE_SLACK_MS)
+    // A second track write inside the window means a newer toggle took the grid
+    // over: this slide's end point is stale, so it hands the geometry back.
+    if (frame !== null) {
+      const track = frame.style.gridTemplateColumns
+      trackObserver = new MutationObserver(() => {
+        if (frame.style.gridTemplateColumns === track) return
+        stop()
+      })
+      trackObserver.observe(frame, { attributes: true, attributeFilter: ['style'] })
+    }
+  }
+
+  const start = (): void => {
+    if (state !== 'held') return
+    if (!scroll.isConnected) {
+      stop()
+      return
+    }
+    state = 'running'
+    window.clearTimeout(commitTimer)
+    document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide')||'') + ';' + ('start')))
+    // Lift the hold with the transition off and read the product's own commit
+    // geometry (the target padding comes from here).
+    clear(scroll, 'box-sizing')
+    clear(scroll, 'width')
+    clear(scroll, 'padding-right')
+    write(scroll, 'transition', 'none')
+    void scroll.offsetWidth
+    const targetScrollWidth = scroll.offsetWidth
+    const targetPadding = readPadRight(scroll)
+    /**
+     * Read the payload boxes in the product's OWN (unpinned) layout.
+     *
+     * This order is load-bearing: with the clip pinned wide the column is capped
+     * by its \`max-width\` alone (measured 640px), while at rest the same column is
+     * 588px because its content box is narrower. Freezing the wide-layout width
+     * would land every slide on the wrong width, so the boxes are read while the
+     * pin is still lifted, and only then is the clip re-pinned for the slide.
+     */
+    const readTargets = (): Array<{ left: number; width: number } | null> => hosts.map((host) => {
+      const box = boxOf(document.querySelector<HTMLElement>(host.selector) ?? host.el)
+      return box === null ? null : { left: box.left, width: box.width }
+    })
+    const cached = resolveResting()
+    document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide')||'') + ';cached:' + (cached === null ? 'no' : 'yes')))
+    if (cached !== null) {
+      // Pin wide again before sliding, so the frames before the slide cannot
+      // paint a narrowed content box.
+      write(scroll, 'box-sizing', 'border-box')
+      write(scroll, 'width', `${Math.max(beforeWidth, targetScrollWidth)}px`)
+      write(scroll, 'padding-right', `${targetPadding}px`)
+      void scroll.offsetWidth
+      run(cached, targetScrollWidth, targetPadding)
+      return
+    }
+    // No cached geometry for the state being entered. The product publishes the
+    // column's measure later than the track write (measured: the commit frame can
+    // still report the PRE-toggle box), so the boxes are re-read — with the pin
+    // lifted — until they differ from the click-time ones, then the slide starts.
+    // The first toggle of a state pays that delay; every later one hits the cache.
+    let attempts = 0
+    const attempt = (): void => {
+      if (state !== 'running') return
+      clear(scroll, 'box-sizing')
+      clear(scroll, 'width')
+      clear(scroll, 'padding-right')
+      write(scroll, 'transition', 'none')
+      void scroll.offsetWidth
+      const targets = readTargets()
+      let moved = false
+      targets.forEach((target, index) => {
+        const before = hosts[index]?.before
+        if (before === undefined || target === null) return
+        if (Math.abs(target.left - before.left) > 0.5 || Math.abs(target.width - before.width) > 0.5) moved = true
+      })
+      attempts += 1
+      if (!moved && attempts < 6) {
+        window.requestAnimationFrame(attempt)
+        return
+      }
+      write(scroll, 'box-sizing', 'border-box')
+      write(scroll, 'width', `${Math.max(beforeWidth, targetScrollWidth)}px`)
+      write(scroll, 'padding-right', `${targetPadding}px`)
+      void scroll.offsetWidth
+      run(targets, targetScrollWidth, targetPadding)
+    }
+    attempt()
+  }
+
+  // The hold: pin the clip at the pre-toggle width, content box unchanged.
+  write(scroll, 'transition', 'none')
+  write(scroll, 'box-sizing', 'border-box')
+  write(scroll, 'width', `${beforeWidth}px`)
+  write(scroll, 'padding-right', `${beforePadding}px`)
+  void scroll.offsetWidth
+  commitTimer = window.setTimeout(stop, PINCH_COMMIT_MAX_WAIT_MS)
+
+  return { start, stop, busy: () => state !== 'done' }
+}
+
+/**
  * Mount the right-panel motion. Returns the disposer `ctx.effect` wants; the
  * listener, the pending timer, the snap class, the carry and the reservation
  * hold all go away with it.
@@ -1185,6 +1440,21 @@ export function mountInstantTrack(): () => void {
    * Called on the way into a toggle and once a toggle has settled, so a state
    * that has been seen once can be aimed at exactly on every later visit.
    */
+  /**
+   * Where the payload boxes rest in the state that is on screen NOW, if that
+   * state has been seen before.
+   *
+   * This is the slide's end keyframe. An OPEN's commit frame is already exact; a
+   * CLOSE's is one frame stale (the product publishes the column's measure after
+   * the track write), so the cached geometry is what makes every close but the
+   * first land exactly.
+   */
+  const restingFor = (): Array<{ left: number; width: number } | null> | null => {
+    const cached = restingByState.get(stateKey())
+    if (cached === undefined) return null
+    return cached.map((box) => (box === null ? null : { left: box.center - box.width / 2, width: box.width }))
+  }
+
   const rememberResting = (): void => {
     const seen = CARRY_HOSTS.map((spec) => boxOf(document.querySelector<HTMLElement>(spec.selector)))
     if (seen.every((box) => box === null)) return
@@ -1463,6 +1733,8 @@ export function mountInstantTrack(): () => void {
      * and an eased padding cannot be the same declaration.
      */
     const staleHold = hold !== null
+    /** The track as it was when the user clicked; a start requires it to differ. */
+    const trackAtClick = frame === null ? null : frame.style.gridTemplateColumns
 
     endToggle(false)
     generation += 1
@@ -1483,7 +1755,7 @@ export function mountInstantTrack(): () => void {
     const carryHosts = CARRY_HOSTS.map((spec, index) => {
       const el = document.querySelector<HTMLElement>(spec.selector)
       const box = boxOf(el)
-      return el !== null && box !== null ? { el, property: spec.property, before: box, index } : null
+      return el !== null && box !== null ? { el, selector: spec.selector, property: spec.property, before: box, index } : null
     }).filter((h): h is NonNullable<typeof h> => h !== null)
     const header = document.querySelector<HTMLElement>(HEADER_SELECTOR)
     const headerBefore = header === null || !header.isConnected ? null : header.getBoundingClientRect().width
@@ -1522,12 +1794,27 @@ export function mountInstantTrack(): () => void {
      */
     let pinchForClick: Pinch | null = null
     if (!staleHold && scrollBody !== null && pinchEligible(frame, scrollBody)) {
-      // The measure variable can only be animated once it is registered; when the
-      // registration is unavailable the pinch still squeezes the clip, the column
-      // just cuts (see `registerPinchProperty`).
-      const owner = registerPinchProperty() ? userWidthOwner(scrollBody) : null
-      pinchForClick = beginPinch(scrollBody, owner, frame)
-      pinch = pinchForClick
+      // The reachable motion is the SLIDE (compositor transform, final width in
+      // the commit frame). The pinch above stays unreachable as the rollback path.
+      // `data-om-slide` is the one observable an isolated run can read back
+      // without the host's console (this product swallows console.info).
+      try {
+        pinchForClick = beginSlide(
+          scrollBody,
+          frame,
+          carryHosts.map((host) => ({ selector: host.selector, el: host.el, before: host.before })),
+          restingFor,
+        )
+        pinch = pinchForClick
+        document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide')||'') + ';' + ('wire')))
+      } catch (error) {
+        document.documentElement.setAttribute('data-om-slide', ((document.documentElement.getAttribute('data-om-slide') || '') + ';error:' + String(error)))
+      }
+    } else {
+      document.documentElement.setAttribute(
+        'data-om-slide',
+        `skip:${staleHold ? 'hold' : scrollBody === null ? 'noscroll' : 'gate'}`,
+      )
     }
 
     /**
@@ -1643,6 +1930,7 @@ export function mountInstantTrack(): () => void {
         // One shared declaration, one owner. The hold exists for the anomalous
         // owner that missed the toggle's task; when it fired, the pinch stands
         // down and hands the clip back untouched.
+        const trackMovedAtCommit = frame === null ? true : frame.style.gridTemplateColumns !== trackAtClick
         if (hold !== null) {
           if (pinchForClick !== null) {
             if (pinch === pinchForClick) pinch = null
@@ -1652,7 +1940,11 @@ export function mountInstantTrack(): () => void {
           armCarry()
           return
         }
-        if (pinchForClick !== null && pinch === pinchForClick) pinchForClick.start()
+        // Only a real track write starts the motion: this observer also sees the
+        // product's own style writes on the scroll body (measured: a
+        // --dsh-composer-height update fired the microtask and the slide read the
+        // PRE-toggle geometry, so every delta was 0 and nothing moved).
+        if (pinchForClick !== null && pinch === pinchForClick && trackMovedAtCommit) pinchForClick.start()
         armCarry()
       })
     })
