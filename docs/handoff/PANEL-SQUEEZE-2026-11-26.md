@@ -205,3 +205,15 @@ CLOSE 同样 2 个。也就是说，面板在动、对话区没有动。
 1. 用 `node scripts/verify-panel-squeeze-motion.cjs`（隔离实例 19387）跑完 M1–M6，按实际数据校准断言；把脚本纳入提交（本轮按车主指示只提交 src 两文件 + 本文档）。
 2. 若 M2 的 `--dsh-chat-user-width` 过渡没有起跑，说明无 `initialValue` 的注册不可插值，改回 `initialValue: '748px'`（需接受窄窗口回退值被顶掉的风险，或改成挂载时读当前值作为 `initialValue`——注册只能一次，参考产品总会写内联值）。
 3. 旧护栏（`verify-frame-track.cjs` / `verify-panel-squeeze.cjs` / `verify-panel-motion.cjs` / `verify-rapid-toggle.cjs`）仍按 0.2.0 契约写（硬切 + FLIP 内联残留），pinch 落地后会失败，需逐条按新契约重写。
+
+### 9.5 第二轮修复与端到端结果（2026-11-26，隔离实例 19387，`--session 移植`）
+
+第二轮把首轮端到端暴露的三个真问题修掉了：
+
+1. **M2 var 通道不起跑**（正文列 max-width 748→640 硬跳）：两个原因——(a) owner 查找要求「包含 scrollBody」，实际不成立，改为「优先包含者，否则第一个匹配」（与 PINCH3 原型一致）；(b) 注册属性时**没有 `initialValue` 时该属性在本环境不参与过渡**（`transitionrun` 从不派发），改回原型的 `initialValue: '748px'`；并在 `start()` 里重写一次 owner 过渡，防 React 换节点。首轮的三条 open 臂 `var 0` 全部变成 `var 1`。
+2. **M6 navigator 仍在窗口内测量**：只在 rAF 回调里判断属性不够——窗口开始前已排队的 rAF 仍会执行。改为在 `data-enhc-instant` **出现时** `cancelAnimationFrame` 掉已排队的测量，属性移除时再补一次。6 条臂 in-window publish 全部为 0。
+3. **M5 连点残留**（`paddingRight:768px` 留在 scrollBody）：把「只还原最后写入值」升级为「还原本 pinch 写过的任意值」（transition 被重定向后残留的值不在 `last`，但在 `wrote` 集合里），并加页面级 `pinchWrites` 注册表 + `endToggle` 兜底 sweep，覆盖 pinch 对象已被丢弃的情况。连点后 inline 声明与连点前完全一致。
+
+护栏同时做了两处**度量修正**（不是放宽阈值）：M2 只统计 300ms 那条 padding 过渡（1ms 闸门与它同元素同属性）；M5 的「无残留」改为「与连点前的声明一致」——owner（pinned-summary/widgets）合法写入的 `padding-right:0px !important` 不应被本模块删除。
+
+最终结果：`node scripts/verify-panel-squeeze-motion.cjs --session 移植` → **PASSED，0 failure**。摘要：open 臂正文列 29 个宽度、close 9–11 个；`pad 1–2 / var 1 / dock 0(open 为 keyframe) 或 1(close)`，起点差 ≤0.5ms、终点差 ≤14.3ms；scroll border box 全程 1425 不漂移、正文右缘 0 帧越界；`userW` 与 `prose max-width` 稳定回到产品值（748/640）；连点后无残留、无 pageerror。构建：副本 tsdown/tsc 均 exit 0，`lib/client.js` 247.9KB；live `lib/` 仍未动。

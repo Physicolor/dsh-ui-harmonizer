@@ -185,14 +185,26 @@ export function mountTurnNavigatorRoom(): () => void {
   }
 
   /**
-   * Publish once the toggle window is over.
+   * Start/stop of the toggle window.
    *
-   * Explicitly on the attribute's removal rather than on a `transitionend`: the
-   * OPEN direction's panel slide is a keyframe animation, so on that path no
-   * transition event has to arrive after the window at all.
+   * On START the frame already queued by a ResizeObserver / `transitionend` /
+   * structure record is CANCELLED — checking the attribute inside the callback
+   * is too late for it on a starved thread (measured 2026-11-26: 3-4 publishes
+   * per open still landed inside the window, because the rAF that was already
+   * pending ran after the click). On END the final measurement is scheduled;
+   * explicitly, rather than on a `transitionend`: the OPEN direction's panel
+   * slide is a keyframe animation, so on that path no transition event has to
+   * arrive after the window at all.
    */
   const instant = new MutationObserver(() => {
-    if (!document.documentElement.hasAttribute(INSTANT_ATTRIBUTE)) schedule()
+    if (document.documentElement.hasAttribute(INSTANT_ATTRIBUTE)) {
+      if (frame !== 0) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      return
+    }
+    schedule()
   })
   instant.observe(document.documentElement, { attributes: true, attributeFilter: [INSTANT_ATTRIBUTE] })
 

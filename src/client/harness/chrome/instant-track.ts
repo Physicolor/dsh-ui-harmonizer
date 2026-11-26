@@ -793,7 +793,14 @@ function registerPinchProperty(): boolean {
     return false
   }
   try {
-    CSS.registerProperty({ name: USER_WIDTH_VAR, syntax: '<length>', inherits: true })
+    // The initial value is the one the prototype that validated this mechanism
+    // used. A registered property with NO initial value did not transition here
+    // (measured 2026-11-26: `transitionrun` never fired for the measure while
+    // the padding channel ran, so the column cut 748 -> 640 in the commit frame).
+    // The product writes the variable inline for every mounted conversation, so
+    // the product's own `clamp()` fallback is only displaced on a view that has
+    // no conversation column to animate.
+    CSS.registerProperty({ name: USER_WIDTH_VAR, syntax: '<length>', inherits: true, initialValue: '748px' })
     pinchProperty = 'ready'
   } catch (error) {
     // Already registered — by an earlier mount of this module, or by the product
@@ -819,10 +826,52 @@ function registerPinchProperty(): boolean {
  *   the viewport, or null.
  */
 function userWidthOwner(scroll: HTMLElement): HTMLElement | null {
+  let fallback: HTMLElement | null = null
   for (const el of document.querySelectorAll<HTMLElement>(USER_WIDTH_OWNER_SELECTOR)) {
-    if (el !== scroll && el.contains(scroll)) return el
+    if (el === scroll) continue
+    if (el.contains(scroll)) return el
+    if (fallback === null) fallback = el
   }
-  return null
+  return fallback
+}
+
+/**
+ * Every inline declaration a pinch has taken over, page-wide.
+ *
+ * A per-pinch list is enough while the pinch object is alive; this registry is
+ * what makes the contract hold when it is not — a rapid click storm can stop the
+ * newest pinch between its pin and its start, and the geometry it wrote must not
+ * survive into the next edge. `endToggle` sweeps this after stopping the pinch.
+ */
+interface PinchEntry {
+  el: HTMLElement
+  property: string
+  saved: InlineDeclaration
+  last: string
+  /** Every value this pinch has written for the property. */
+  wrote: Set<string>
+}
+
+const pinchWrites = new Set<PinchEntry>()
+
+/**
+ * Put back every declaration a pinch still owns and forget it.
+ *
+ * "Still owns" is membership in `wrote`: a value this module wrote is ours to
+ * remove, a value an owner wrote after us is not. Called by `stop` and, as a
+ * belt, by `endToggle` after `stop` — a declaration whose pinch object is gone
+ * can otherwise outlive the toggle.
+ */
+function releasePinchWrites(): void {
+  for (const entry of pinchWrites) {
+    const value = entry.el.style.getPropertyValue(entry.property)
+    const priority = entry.el.style.getPropertyPriority(entry.property)
+    const ours = entry.wrote.has(value) || (value === '' && entry.last === '')
+    if (!ours) continue
+    if (value !== '' && priority !== 'important') continue
+    restoreInline(entry.el, entry.property, entry.saved)
+    pinchWrites.delete(entry)
+  }
 }
 
 /** One running content-box pinch; `stop` is the only way it ends. */
@@ -865,14 +914,18 @@ function beginPinch(scroll: HTMLElement, owner: HTMLElement | null, frame: HTMLE
    * then would delete the owner's newer intent; a declaration is only put back
    * while it still carries this pinch's last value.
    */
-  const writes: Array<{ el: HTMLElement; property: string; saved: InlineDeclaration; last: string }> = []
+  /** This pinch's declarations, all of them also in `pinchWrites`. */
+  const writes: PinchEntry[] = []
   const write = (el: HTMLElement, property: string, value: string): void => {
     let entry = writes.find((item) => item.el === el && item.property === property)
     if (entry === undefined) {
-      entry = { el, property, saved: readInline(el, property), last: value }
+      entry = { el, property, saved: readInline(el, property), last: value, wrote: new Set([value]) }
       writes.push(entry)
+      pinchWrites.add(entry)
+    } else {
+      entry.last = value
+      entry.wrote.add(value)
     }
-    entry.last = value
     el.style.setProperty(property, value, 'important')
   }
   /** Drop one property without forgetting it, so `stop` can still restore it. */
@@ -901,12 +954,7 @@ function beginPinch(scroll: HTMLElement, owner: HTMLElement | null, frame: HTMLE
       scroll.removeEventListener('transitionend', onEnd)
       onEnd = null
     }
-    for (const entry of writes) {
-      const value = entry.el.style.getPropertyValue(entry.property)
-      const priority = entry.el.style.getPropertyPriority(entry.property)
-      const ours = entry.last === '' ? value === '' : value === entry.last && priority === 'important'
-      if (ours) restoreInline(entry.el, entry.property, entry.saved)
-    }
+    releasePinchWrites()
     writes.length = 0
   }
 
@@ -918,6 +966,12 @@ function beginPinch(scroll: HTMLElement, owner: HTMLElement | null, frame: HTMLE
     }
     state = 'running'
     window.clearTimeout(commitTimer)
+    // Re-assert the measure's transition in the commit's task: a React re-render
+    // can replace the owner node between the click and the commit, and the
+    // declaration goes with it.
+    if (owner !== null && owner.isConnected) {
+      write(owner, 'transition', `${USER_WIDTH_VAR} ${PINCH_MS}ms ${PINCH_EASING}`)
+    }
     // Read the target with the transition OFF and with the pins removed:
     //  - with a transition in place the computed value stays the OLD one for the
     //    whole style update that changes it (the same reason the gate's duration
@@ -1202,6 +1256,7 @@ export function mountInstantTrack(): () => void {
       pinch.stop()
       pinch = null
     }
+    releasePinchWrites()
     if (settleMo !== null) {
       settleMo.disconnect()
       settleMo = null
