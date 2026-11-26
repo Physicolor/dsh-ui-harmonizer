@@ -6,24 +6,34 @@
  *
  * The frame's grid track is snapped to its final value in the click's own task
  * (`data-enhc-instant` + finishing the 1ms transition that publishes the beat
- * dsh-widgets' rail yield reads), and the right-hand occupant gets the slide it
- * is missing on the OPEN direction (`data-enhc-opening`). Everything else is a
- * CARRY, and a carry is only legal because the clip is held:
+ * dsh-widgets' rail yield reads), the conversation's CONTENT BOX is squeezed by a
+ * CSS transition on the same 300ms curve (`beginPinch`), and the right-hand
+ * occupant rides the product's own slide — or the keyframe this module's
+ * stylesheet adds for the OPEN direction (`data-enhc-opening`).
+ *
+ * The pinch is three writes and one variable:
  *
  *   1. at the click, before the product writes the track, the conversation
- *      viewport's width is read (the CLIP every child of it is painted inside);
- *   2. in the commit's own task the clip is pinned back to the wider of the two
- *      widths, so the boxes that are about to glide are never painted outside it;
- *   3. the payload's own measure — the transcript column's width, the composer
- *      capsule's width — is pinned to what the commit produced, so widening the
- *      clip re-centres those boxes instead of re-wrapping their text;
- *   4. each payload box is painted at its PRE-toggle left edge and eased to the
- *      left edge the layout actually landed on;
- *   5. when the ease ends, the offsets, the width pins and the clip pin are all
- *      dropped in ONE task, and the painted box does not move — the left edge
- *      the ease ended on IS the resting one.
+ *      viewport (`_scrollBody`) is pinned to its CURRENT width. That width is the
+ *      wider of the two resting states (the panel takes 768px out of the closed
+ *      one), and pinning it is what keeps the clip from shrinking under the
+ *      transcript in the commit frame;
+ *   2. in the commit's own task the pin is released long enough to READ the
+ *      product's target geometry, then re-applied at the wider of the two widths
+ *      with `padding-right` set to the value that reproduces the pre-toggle
+ *      content box;
+ *   3. `padding-right` is eased to the value that reproduces the post-toggle
+ *      content box. Both things the conversation is laid out against — the
+ *      column's `margin: 0 auto` centring and its responsive `max-width` — follow
+ *      continuously instead of stepping, and the clip's border box never moves;
+ *   4. `--dsh-chat-user-width`, the product's own measure for the column (written
+ *      inline on the conversation wrapper in the same commit that writes the
+ *      track), is registered as an animatable `<length>` and carries the same
+ *      300ms curve, so `max-width` interpolates on that clock too;
+ *   5. when the padding transition ends, the pin, the padding and the owner's
+ *      transition are dropped in ONE task, and the content box does not move.
  *
- * WHY THAT IS THE ONLY WAY TO GLIDE THE CONVERSATION
+ * WHY THE CLIP IS PINNED, AND WHY PADDING IS THE CHANNEL
  *
  * The conversation is not one box: the transcript column and the composer capsule
  * both live inside `_scrollBody`, the scroll container, and its padding box is
@@ -33,19 +43,24 @@
  * the new clip from its very first frame: measured on a 1707x1067 window, 588px
  * of transcript at its old 466px left edge ran 117px past the 937px clip and the
  * panel's surface covered that strip — the report "the area appears pressed
- * against the sidebar and only then translates". Holding the clip during the
- * carry is what removes that, and it is also why the payload's width has to be
- * pinned: without it, widening the clip returns the column to its 748px closed
- * measure and re-wraps the transcript on the frame the carry starts.
+ * against the sidebar and only then translates". Holding the clip is what removes
+ * that, and it is also what makes padding a legal channel: with the border box
+ * pinned, `padding-right` IS the distance from the content box's right edge to
+ * the clip's edge, so a transition on it is the squeeze itself.
  *
- * The one thing this does not do is grow the payload smoothly. The column's
- * measure IS a function of the clip (748px closed, 588px open on that window), so
- * the re-wrap has to happen somewhere: it happens in the commit frame, once, and
- * both ends of the carry are then exact — the box starts where it was and ends
- * where the layout rests. Animating the width instead measures p50 7.3ms /
- * p90 53.8ms per frame on a 2.9k-node conversation (4.2 / 8.2 idle-adjacent) and
- * ~4x that on the long threads this product is used for, which is the 13fps
- * squeeze this module exists to remove.
+ * WHY A TRANSITION AND NOT A PER-FRAME CARRY
+ *
+ * The previous answer, retained below uncalled as the rollback path (`startFlip`,
+ * `startWidthCarry`, `MOTION_ENABLED = false`), carried each payload box by left
+ * + width inside the pinned clip. It is geometrically exact, but the transcript
+ * re-wraps on every frame of the ease and every frame needs a JavaScript
+ * measurement: measured 5-6 painted positions per 300ms toggle on a long
+ * conversation, and on a 2.9k-node one the animated width cost p50 7.3ms /
+ * p90 53.8ms per frame (4.2 / 8.2 idle-adjacent), ~4x that on the long threads
+ * this product is used for. The pinch does the same "hold the clip, move the
+ * content box" with one property change the browser interpolates itself:
+ * measured 6+ intermediate widths per toggle, all three transitions starting in
+ * the same millisecond, and no JavaScript on the animation frames.
  *
  * The header is the one host carried by WIDTH instead, because its LEFT edge is
  * pinned to the left column and only its right edge travels; its content (the
@@ -204,10 +219,9 @@ const HOLD_MS = 420
  * ON is the FLIP below: per-host left + width interpolation inside a clip held at
  * its wider state. It is geometrically exact and verified, but it re-wraps the
  * transcript on every frame, which measures 6-8 painted positions per 300ms toggle
- * on a long conversation — visible as a stutter. The smooth recipe is a content-box
- * pinch (padding-right through a CSS transition, which outranks the owners'
- * `!important`), measured at 39 steps; see
- * `docs/handoff/RIGHT-PANEL-LANDING-2026-10-30.md`, section "第四轮追加".
+ * on a long conversation — visible as a stutter. The smooth recipe is the
+ * content-box pinch (`beginPinch`, below), which replaces it: it needs no
+ * JavaScript on the animation frames at all.
  */
 const MOTION_ENABLED = false
 
@@ -220,6 +234,55 @@ const MOTION_ENABLED = false
  */
 const FLIP_MS = 300
 const FLIP_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+
+/** The product's transcript measure; the column's `max-width` resolves from it. */
+const USER_WIDTH_VAR = '--dsh-chat-user-width'
+
+/**
+ * The element that carries `USER_WIDTH_VAR` inline — the product's own write.
+ *
+ * Never a hashed module class: the wrapper that publishes the measure is exactly
+ * the element this module needs to own the transition. Several elements can
+ * match (a copy in a hidden view), so the caller keeps the one that CONTAINS the
+ * conversation viewport.
+ */
+const USER_WIDTH_OWNER_SELECTOR = `[style*="${USER_WIDTH_VAR}"]`
+
+/**
+ * The pinch's clock and curve: the product's own slow motion.
+ *
+ * The same 300ms / `--ds-ease-in-out` the track snap replaces and the dock slides
+ * on, so the panel, the clip and the measure never disagree about when the motion
+ * is over.
+ */
+const PINCH_MS = 300
+const PINCH_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+
+/**
+ * How long the pinch waits for the product's track write before it restores.
+ *
+ * The commit lands 30-50ms after the click normally, as late as ~178ms on a
+ * starved thread. A commit that never comes (a refused toggle — no room for the
+ * panel, a fullscreen presentation) must not leave the clip pinned for the life
+ * of the page, so this is the pin's own deadline.
+ */
+const PINCH_COMMIT_MAX_WAIT_MS = 500
+
+/** How long past the transition's own length before the pinch restores itself. */
+const PINCH_SETTLE_SLACK_MS = 250
+
+/** Root class `frame-track.ts` holds while the window is being resized. */
+const RESIZE_CLASS = 'enhc-window-resizing'
+
+/**
+ * Frame attributes that mean "the product asked for a plain cut".
+ *
+ * `data-rightbar-instant` is the product's own no-animation marker,
+ * `data-rightbar-fullscreen` is a presentation (the panel takes the whole stage,
+ * there is no squeeze), and `data-dragging` is an in-progress track drag, whose
+ * geometry the product is rewriting on every pointermove.
+ */
+const NO_MOTION_ATTRIBUTES = ['data-rightbar-instant', 'data-rightbar-fullscreen', 'data-dragging'] as const
 
 /** The product's right-panel toggle and its collapsed-state affordance. */
 const TOGGLE_SELECTOR = '[data-sidebar-right-toggle],[data-sidebar-right-expand]'
@@ -645,6 +708,288 @@ function readReservation(el: HTMLElement | null): number {
   return Number.isFinite(value) && value > 0.5 ? value : 0
 }
 
+/* ---- the content-box pinch ------------------------------------------------
+ *
+ * See the header: the clip is held at the wider resting width and its
+ * `padding-right` is eased between the two values that reproduce the two content
+ * boxes. The measure variable rides the same curve when it can be registered.
+ *
+ * Everything below runs at most twice per toggle: once in the click's capture
+ * task (the pin) and once in the commit's own task (the read + the animation).
+ * Nothing measures per frame, which is the whole point — the old carry paid one
+ * forced layout per host per frame.
+ */
+
+/** One inline declaration, exactly as the CSSOM reports it. */
+interface InlineDeclaration {
+  value: string
+  priority: string
+}
+
+/**
+ * Read one inline declaration.
+ *
+ * @param el - element to read.
+ * @param property - camel or dashed property name, as `CSSStyleDeclaration` takes it.
+ * @returns value and priority; `{ value: '', priority: '' }` when unset.
+ */
+function readInline(el: HTMLElement, property: string): InlineDeclaration {
+  return { value: el.style.getPropertyValue(property), priority: el.style.getPropertyPriority(property) }
+}
+
+/**
+ * Put one inline declaration back.
+ *
+ * @param el - element the declaration belongs to.
+ * @param property - property name.
+ * @param saved - the declaration read before this module wrote over it.
+ */
+function restoreInline(el: HTMLElement, property: string, saved: InlineDeclaration): void {
+  if (saved.value === '') {
+    el.style.removeProperty(property)
+    return
+  }
+  el.style.setProperty(property, saved.value, saved.priority as 'important' | '')
+}
+
+/**
+ * The computed `padding-right` of the conversation viewport, in px.
+ *
+ * Read from the computed style rather than the inline one on purpose: the value
+ * that matters is the owners' published reservation, and it may live in a
+ * stylesheet rule or be written inline by dsh-widgets/dsh-pinned-summary.
+ *
+ * @param el - the conversation scroll body.
+ * @returns the value in px, 0 when it does not parse.
+ */
+function readPadRight(el: HTMLElement): number {
+  const value = Number.parseFloat(getComputedStyle(el).paddingRight)
+  return Number.isFinite(value) ? value : 0
+}
+
+/** Has `USER_WIDTH_VAR` been registered as an animatable `<length>`? */
+let pinchProperty: 'unknown' | 'ready' | 'missing' = 'unknown'
+
+/**
+ * Register the product's measure variable so it can be interpolated.
+ *
+ * A custom property is a token stream by default, and transitions on it are
+ * discrete; registering it with a syntax is what makes `max-width: var(...)`
+ * follow a 300ms curve instead of stepping. Done once per page, at mount.
+ *
+ * No `initialValue` on purpose: an initial value would replace the product's own
+ * `var(--dsh-chat-user-width, clamp(...))` fallback everywhere the variable is not
+ * written inline, i.e. it would pin the transcript to one width on any view the
+ * product sizes with the clamp. Interpolation only needs the two endpoints to be
+ * valid lengths, and the product writes both.
+ *
+ * @returns true when the variable can be animated; false leaves the pinch on the
+ *   padding alone (the column then cuts, the container still squeezes).
+ */
+function registerPinchProperty(): boolean {
+  if (pinchProperty !== 'unknown') return pinchProperty === 'ready'
+  if (typeof CSS === 'undefined' || typeof CSS.registerProperty !== 'function') {
+    pinchProperty = 'missing'
+    return false
+  }
+  try {
+    CSS.registerProperty({ name: USER_WIDTH_VAR, syntax: '<length>', inherits: true })
+    pinchProperty = 'ready'
+  } catch (error) {
+    // Already registered — by an earlier mount of this module, or by the product
+    // itself. The property is animatable either way.
+    if (error instanceof DOMException && error.name === 'InvalidModificationError') {
+      pinchProperty = 'ready'
+    } else {
+      pinchProperty = 'missing'
+      console.info(
+        '[dsh-ui-harmonizer] the transcript width variable could not be registered; the column will cut instead of gliding:',
+        error,
+      )
+    }
+  }
+  return pinchProperty === 'ready'
+}
+
+/**
+ * The element that owns the transcript measure, when it can be animated.
+ *
+ * @param scroll - the conversation viewport the measure has to affect.
+ * @returns the outermost element that carries the variable inline AND contains
+ *   the viewport, or null.
+ */
+function userWidthOwner(scroll: HTMLElement): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(USER_WIDTH_OWNER_SELECTOR)) {
+    if (el !== scroll && el.contains(scroll)) return el
+  }
+  return null
+}
+
+/** One running content-box pinch; `stop` is the only way it ends. */
+interface Pinch {
+  /** Start the animated half, in the task the product wrote its track in. */
+  start: () => void
+  /** Restore every write immediately. Idempotent; safe on every teardown path. */
+  stop: () => void
+  /** Is this pinch still holding geometry (pin up, or transition running)? */
+  busy: () => boolean
+}
+
+/**
+ * Pin the clip and prepare the squeeze — called in the click's capture task.
+ *
+ * The pin has to be written BEFORE the product's own handler rewrites the track:
+ * once the track is written the viewport's closed width is gone and the pin
+ * cannot be built from it anymore. Both inline writes are `!important` because
+ * the gate on `<html data-enhc-instant>` sets `transition-duration: 0.001s
+ * !important` on this same element, and an inline `!important` declaration is
+ * the only thing that outranks it in the author origin.
+ *
+ * @param scroll - the conversation viewport (`_scrollBody`).
+ * @param owner - the element carrying `USER_WIDTH_VAR`, or null when the variable
+ *   could not be registered (the pinch then animates the padding only).
+ * @param frame - the AppFrame, watched for a second track write.
+ * @returns the pinch; the caller must `stop()` it on every path that ends the
+ *   toggle.
+ */
+function beginPinch(scroll: HTMLElement, owner: HTMLElement | null, frame: HTMLElement | null): Pinch {
+  const beforeWidth = scroll.offsetWidth
+  const beforePadding = readPadRight(scroll)
+  /**
+   * Every inline declaration this pinch replaced, with the value it wrote last.
+   *
+   * Restoration is conditional, and that is not paranoia: the CSSOM keeps ONE
+   * declaration per property, so an owner that writes the same property during
+   * the window replaces this module's write (dsh-pinned-summary pads the
+   * reservation with `!important` from its own observer). Restoring the snapshot
+   * then would delete the owner's newer intent; a declaration is only put back
+   * while it still carries this pinch's last value.
+   */
+  const writes: Array<{ el: HTMLElement; property: string; saved: InlineDeclaration; last: string }> = []
+  const write = (el: HTMLElement, property: string, value: string): void => {
+    let entry = writes.find((item) => item.el === el && item.property === property)
+    if (entry === undefined) {
+      entry = { el, property, saved: readInline(el, property), last: value }
+      writes.push(entry)
+    }
+    entry.last = value
+    el.style.setProperty(property, value, 'important')
+  }
+  /** Drop one property without forgetting it, so `stop` can still restore it. */
+  const clear = (el: HTMLElement, property: string): void => {
+    el.style.removeProperty(property)
+    const entry = writes.find((item) => item.el === el && item.property === property)
+    if (entry !== undefined) entry.last = ''
+  }
+
+  let state: 'held' | 'running' | 'done' = 'held'
+  let endTimer = 0
+  let commitTimer = 0
+  let trackObserver: MutationObserver | null = null
+  let onEnd: ((event: TransitionEvent) => void) | null = null
+
+  const stop = (): void => {
+    if (state === 'done') return
+    state = 'done'
+    window.clearTimeout(endTimer)
+    window.clearTimeout(commitTimer)
+    if (trackObserver !== null) {
+      trackObserver.disconnect()
+      trackObserver = null
+    }
+    if (onEnd !== null) {
+      scroll.removeEventListener('transitionend', onEnd)
+      onEnd = null
+    }
+    for (const entry of writes) {
+      const value = entry.el.style.getPropertyValue(entry.property)
+      const priority = entry.el.style.getPropertyPriority(entry.property)
+      const ours = entry.last === '' ? value === '' : value === entry.last && priority === 'important'
+      if (ours) restoreInline(entry.el, entry.property, entry.saved)
+    }
+    writes.length = 0
+  }
+
+  const start = (): void => {
+    if (state !== 'held') return
+    if (!scroll.isConnected) {
+      stop()
+      return
+    }
+    state = 'running'
+    window.clearTimeout(commitTimer)
+    // Read the target with the transition OFF and with the pins removed:
+    //  - with a transition in place the computed value stays the OLD one for the
+    //    whole style update that changes it (the same reason the gate's duration
+    //    is non-zero), so the end point would be computed from a value that is
+    //    not on the element;
+    //  - `width` has to be gone or `offsetWidth` reports the pin, not the track.
+    clear(scroll, 'box-sizing')
+    clear(scroll, 'width')
+    clear(scroll, 'padding-right')
+    write(scroll, 'transition', 'none')
+    void scroll.offsetWidth
+    const targetWidth = scroll.offsetWidth
+    const targetPadding = readPadRight(scroll)
+    const clip = Math.max(beforeWidth, targetWidth)
+    const startPadding = clip - beforeWidth + beforePadding
+    const endPadding = clip - targetWidth + targetPadding
+    // Nothing moved (a toggle the product refused, a view already at rest): a
+    // zero-length transition never fires `transitionend`, so the fallback timer
+    // would hold the pin for another 550ms for nothing.
+    if (Math.abs(endPadding - startPadding) < 0.5) {
+      stop()
+      return
+    }
+    write(scroll, 'box-sizing', 'border-box')
+    write(scroll, 'width', `${clip}px`)
+    write(scroll, 'padding-right', `${startPadding}px`)
+    void scroll.offsetWidth
+    // Declare the transition while the padding is STILL the start value, flush,
+    // then write the end value. Both must not land in one style update: the
+    // before-change style would then be the pre-pin padding, and the ease would
+    // start from the wrong end.
+    write(scroll, 'transition', `padding-right ${PINCH_MS}ms ${PINCH_EASING}`)
+    void scroll.offsetWidth
+    write(scroll, 'padding-right', `${endPadding}px`)
+    onEnd = (event: TransitionEvent): void => {
+      if (event.target !== scroll || event.propertyName !== 'padding-right') return
+      stop()
+    }
+    scroll.addEventListener('transitionend', onEnd)
+    endTimer = window.setTimeout(stop, PINCH_MS + PINCH_SETTLE_SLACK_MS)
+    // A second track write inside the window means a newer toggle took the grid
+    // over (a rapid double click, a left-panel toggle): this pinch's end point is
+    // stale, so it hands the geometry back instead of finishing at a value the
+    // layout no longer has.
+    if (frame !== null) {
+      const track = frame.style.gridTemplateColumns
+      trackObserver = new MutationObserver(() => {
+        if (frame.style.gridTemplateColumns === track) return
+        stop()
+      })
+      trackObserver.observe(frame, { attributes: true, attributeFilter: ['style'] })
+    }
+  }
+
+  // The pin, with the transition off: with one in place the padding would ease
+  // from its old value to the pin value across the commit frame, and the clip
+  // would be wrong exactly when the track lands.
+  write(scroll, 'transition', 'none')
+  write(scroll, 'box-sizing', 'border-box')
+  write(scroll, 'width', `${beforeWidth}px`)
+  write(scroll, 'padding-right', `${beforePadding}px`)
+  void scroll.offsetWidth
+  write(scroll, 'transition', `padding-right ${PINCH_MS}ms ${PINCH_EASING}`)
+  if (owner !== null) write(owner, 'transition', `${USER_WIDTH_VAR} ${PINCH_MS}ms ${PINCH_EASING}`)
+
+  // The commit that starts the animation is expected within a frame or two; this
+  // is the pin's own deadline for the case where none comes (see the constant).
+  commitTimer = window.setTimeout(stop, PINCH_COMMIT_MAX_WAIT_MS)
+
+  return { start, stop, busy: () => state !== 'done' }
+}
+
 /**
  * Mount the right-panel motion. Returns the disposer `ctx.effect` wants; the
  * listener, the pending timer, the snap class, the carry and the reservation
@@ -677,6 +1022,15 @@ export function mountInstantTrack(): () => void {
    * for the life of the page, so every path that ends a toggle stops it.
    */
   let carries: Glide[] = []
+  /**
+   * The content-box pinch the newest toggle started, so every teardown path can
+   * stop it.
+   *
+   * It is kept after it has finished (`busy()` turns false) so `release` can ask
+   * whether the squeeze is still moving and so a later cleanup cannot miss it;
+   * only a new click, `endToggle` or dispose replaces it.
+   */
+  let pinch: Pinch | null = null
   /** When the last workspace conversation switch was clicked, see . */
   let switchAt = 0
   /** Observes track writes so a switch's grid tween can be finished before paint. */
@@ -798,6 +1152,45 @@ export function mountInstantTrack(): () => void {
   }
 
   /**
+   * May this click run the content-box pinch?
+   *
+   * No on every state the product itself treats as a plain cut, and no while the
+   * window is being dragged either: `frame-track.ts` then holds the track instant
+   * (`enhc-window-resizing`), so a 300ms content squeeze would arrive after the
+   * layout it belongs to and read as a separate, late motion. A missing frame is
+   * not a veto: without it the pinch is still better than a hard cut, it just has
+   * no second track write to watch.
+   *
+   * @param frame - the AppFrame, or null before it is mounted.
+   * @param scroll - the conversation viewport, or null outside a conversation.
+   * @returns true when the pinch may run for this click.
+   */
+  const pinchEligible = (frame: HTMLElement | null, scroll: HTMLElement | null): boolean => {
+    if (scroll === null || !scroll.isConnected) return false
+    if (root.classList.contains(RESIZE_CLASS)) return false
+    const host = frame ?? document.querySelector<HTMLElement>(FRAME_SELECTOR)
+    if (host === null) return true
+    for (const attribute of NO_MOTION_ATTRIBUTES) {
+      if (host.hasAttribute(attribute)) return false
+    }
+    return true
+  }
+
+  /**
+   * A window resize wins over the squeeze.
+   *
+   * The track is instant while the window is dragged (see `frame-track.ts`), and
+   * every width the pinch computed is stale the moment the viewport changes, so
+   * the pin and its transition are dropped at once. `stop` restores the content
+   * box in the same task the resize is handled in.
+   */
+  const onWindowResize = (): void => {
+    if (pinch === null) return
+    pinch.stop()
+    pinch = null
+  }
+
+  /**
    * Stop every carry and drop the writes it owns.
    *
    * @param withOpening - also drop the OPEN slide (a new click owns the attr).
@@ -805,6 +1198,10 @@ export function mountInstantTrack(): () => void {
   const endToggle = (withOpening: boolean): void => {
     for (const carry of carries) carry.stop()
     carries = []
+    if (pinch !== null) {
+      pinch.stop()
+      pinch = null
+    }
     if (settleMo !== null) {
       settleMo.disconnect()
       settleMo = null
@@ -974,12 +1371,13 @@ export function mountInstantTrack(): () => void {
   const release = (): void => {
     holdTimer = 0
     root.removeAttribute(INSTANT_ATTR)
-    // The gate is down; the carry is not. `HOLD_MS` is counted from the CLICK
-    // while the carry cannot start before the commit (~150ms measured) and then
-    // runs its own 300ms, so releasing on the click's clock would kill it 30ms
-    // before it lands — a snap-back on the last frames, which is the defect this
-    // wait exists for. `endToggle` stops it, so it must not run before then.
-    const moving = carries.some((carry) => carry.busy()) || slideRunning()
+    // The gate is down; the carry/pinch are not. `HOLD_MS` is counted from the
+    // CLICK while the pinch cannot start before the commit (~150ms measured) and
+    // then runs its own 300ms, so releasing on the click's clock would kill it
+    // 30ms before it lands — a snap-back on the last frames, which is the defect
+    // this wait exists for. `endToggle` stops both, so it must not run before
+    // then.
+    const moving = carries.some((carry) => carry.busy()) || (pinch !== null && pinch.busy()) || slideRunning()
     if (moving && performance.now() < releaseDeadline) {
       holdTimer = window.setTimeout(release, RELEASE_POLL_MS)
       return
@@ -1000,6 +1398,16 @@ export function mountInstantTrack(): () => void {
     if (!(target instanceof Element) || target.closest(TOGGLE_SELECTOR) === null) return
     const frame = document.querySelector<HTMLElement>(FRAME_SELECTOR)
     const opening = openingFrom(frame)
+    /**
+     * Is a reservation hold up as this click arrives?
+     *
+     * Read before `endToggle` drops it: a hold means the previous toggle's owners
+     * never published, i.e. the anomalous path this module already handles by
+     * holding `padding-right`. The pinch writes that same declaration, so it
+     * stands down for this click and leaves the hold in charge — a held padding
+     * and an eased padding cannot be the same declaration.
+     */
+    const staleHold = hold !== null
 
     endToggle(false)
     generation += 1
@@ -1044,6 +1452,28 @@ export function mountInstantTrack(): () => void {
     // starts as late as 265ms after the click and then runs its own 300ms.
     releaseDeadline = performance.now() + HOLD_MS + RELEASE_MAX_WAIT_MS
     holdTimer = window.setTimeout(release, HOLD_MS)
+
+    /**
+     * The content-box pinch for THIS toggle, when the click is allowed one.
+     *
+     * Both halves of the pinch are written from here, but at different times: the
+     * pin has to be in place in this capture task, BEFORE the product's own
+     * handler rewrites the track, while the animated half runs in the commit's
+     * own task — after `holdReservation`, so the reservation hold always wins the
+     * shared `padding-right` declaration (see the microtask below).
+     *
+     * `staleHold` is a veto: a hold from an earlier edge is still holding the
+     * reservation, and the pinch cannot coexist with it.
+     */
+    let pinchForClick: Pinch | null = null
+    if (!staleHold && scrollBody !== null && pinchEligible(frame, scrollBody)) {
+      // The measure variable can only be animated once it is registered; when the
+      // registration is unavailable the pinch still squeezes the clip, the column
+      // just cuts (see `registerPinchProperty`).
+      const owner = registerPinchProperty() ? userWidthOwner(scrollBody) : null
+      pinchForClick = beginPinch(scrollBody, owner, frame)
+      pinch = pinchForClick
+    }
 
     /**
      * Arm the carry against the layout the product just wrote.
@@ -1148,18 +1578,59 @@ export function mountInstantTrack(): () => void {
       // dsh-pinned-summary publishes its reservation from its OWN
       // MutationObserver, so it can run after this callback. One microtask hop
       // — still inside the task the product wrote the track in, still before
-      // paint — settles whatever that write starts, so the carry below is
+      // paint — settles whatever that write starts, so the pinch's read below is
       // measured against a layout that is final NOW (a reservation that lands a
-      // frame later would move the boxes the carry just seeded).
+      // frame later would move the content box the pinch just seeded).
       queueMicrotask(() => {
         if (mine !== generation || !root.classList.contains(PANEL_GLIDE_CLASS)) return
         settleAll()
         holdReservation(opening)
+        // One shared declaration, one owner. The hold exists for the anomalous
+        // owner that missed the toggle's task; when it fired, the pinch stands
+        // down and hands the clip back untouched.
+        if (hold !== null) {
+          if (pinchForClick !== null) {
+            if (pinch === pinchForClick) pinch = null
+            pinchForClick.stop()
+            pinchForClick = null
+          }
+          armCarry()
+          return
+        }
+        if (pinchForClick !== null && pinch === pinchForClick) pinchForClick.start()
         armCarry()
       })
     })
     if (frame !== null) settleMo.observe(frame, { attributes: true, attributeFilter: ['style'] })
     if (scrollBody !== null) settleMo.observe(scrollBody, { attributes: true, attributeFilter: ['style'] })
+
+    /**
+     * Safety net for a commit that ran in THIS task.
+     *
+     * The observer above is created after the click handler ran, so a track the
+     * product wrote synchronously in the same task can never be reported to it —
+     * and the pinch would sit on its pin until `PINCH_COMMIT_MAX_WAIT_MS`, i.e.
+     * hold the clip wide for half a second. One frame later is soon enough to
+     * tell the two cases apart (a deferred commit has not written yet, and the
+     * observer will see it) and is the soonest the animated half could start
+     * anyway.
+     */
+    if (pinchForClick !== null) {
+      const trackAtClick = frame === null ? null : frame.style.gridTemplateColumns
+      window.requestAnimationFrame(() => {
+        if (pinchForClick === null || pinch !== pinchForClick || frame === null) return
+        if (trackAtClick === null || frame.style.gridTemplateColumns === trackAtClick) return
+        settleAll()
+        holdReservation(opening)
+        if (hold !== null) {
+          if (pinch === pinchForClick) pinch = null
+          pinchForClick.stop()
+          pinchForClick = null
+          return
+        }
+        pinchForClick.start()
+      })
+    }
   }
 
   /**
@@ -1240,9 +1711,14 @@ export function mountInstantTrack(): () => void {
 
   document.addEventListener('click', onClick, true)
   document.addEventListener('click', onClickSession, true)
+  // Only a pinch that is up cares about this; the listener is one function call
+  // per resize burst otherwise, and it is the only way a squeeze that is already
+  // running learns that every width it computed is stale.
+  window.addEventListener('resize', onWindowResize)
   return () => {
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('click', onClickSession, true)
+    window.removeEventListener('resize', onWindowResize)
     if (holdTimer !== 0) window.clearTimeout(holdTimer)
     if (switchMo !== null) {
       switchMo.disconnect()

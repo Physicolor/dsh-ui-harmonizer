@@ -70,6 +70,21 @@ const FREE_VAR = '--enhc-nav-free'
 const FREE_LEFT_VAR = '--enhc-nav-free-left'
 const NEEDED_VAR = '--enhc-nav-needed'
 
+/**
+ * Root attribute `harness/chrome/instant-track.ts` holds for a right-panel
+ * toggle's window (`data-enhc-instant`; same literal, named here because it is
+ * now a cross-module contract).
+ *
+ * While it is up the frame's track is snapped and the conversation viewport is
+ * being squeezed by a CSS transition, i.e. the content box changes on EVERY
+ * frame. Measuring there is both wrong (the answer is a transitional one) and
+ * expensive: this module's two `getBoundingClientRect` reads plus a
+ * `getComputedStyle` are a forced synchronous layout inside the animation, and
+ * they are the largest single forced-layout source in the window (measured: 8
+ * calls / 88ms per open on a long conversation).
+ */
+const INSTANT_ATTRIBUTE = 'data-enhc-instant'
+
 /** The live conversation scroll host, or null outside a session. */
 function scrollHost(): HTMLElement | null {
   return document.querySelector<HTMLElement>(SCROLL_SELECTOR)
@@ -158,9 +173,28 @@ export function mountTurnNavigatorRoom(): () => void {
     if (frame !== 0) return
     frame = requestAnimationFrame(() => {
       frame = 0
+      // The right-panel toggle window: the viewport and the column are being
+      // resized every frame on purpose, and every measurement here forces a
+      // synchronous layout inside the animation (see `INSTANT_ATTRIBUTE`). The
+      // attribute's removal re-schedules the final measurement below, so nothing
+      // is lost — the geometry published from inside the window would be
+      // transitional anyway.
+      if (document.documentElement.hasAttribute(INSTANT_ATTRIBUTE)) return
       publishTurnNavigatorRoom()
     })
   }
+
+  /**
+   * Publish once the toggle window is over.
+   *
+   * Explicitly on the attribute's removal rather than on a `transitionend`: the
+   * OPEN direction's panel slide is a keyframe animation, so on that path no
+   * transition event has to arrive after the window at all.
+   */
+  const instant = new MutationObserver(() => {
+    if (!document.documentElement.hasAttribute(INSTANT_ATTRIBUTE)) schedule()
+  })
+  instant.observe(document.documentElement, { attributes: true, attributeFilter: [INSTANT_ATTRIBUTE] })
 
   let scroll: HTMLElement | null = null
   let column: HTMLElement | null = null
@@ -210,6 +244,7 @@ export function mountTurnNavigatorRoom(): () => void {
 
   return () => {
     if (frame !== 0) cancelAnimationFrame(frame)
+    instant.disconnect()
     sizes.disconnect()
     structure.disconnect()
     window.removeEventListener('resize', schedule)
