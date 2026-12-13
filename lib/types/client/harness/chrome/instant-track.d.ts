@@ -6,24 +6,34 @@
  *
  * The frame's grid track is snapped to its final value in the click's own task
  * (`data-enhc-instant` + finishing the 1ms transition that publishes the beat
- * dsh-widgets' rail yield reads), and the right-hand occupant gets the slide it
- * is missing on the OPEN direction (`data-enhc-opening`). Everything else is a
- * CARRY, and a carry is only legal because the clip is held:
+ * dsh-widgets' rail yield reads), the conversation's CONTENT BOX is squeezed by a
+ * CSS transition on the same 300ms curve (`beginPinch`), and the right-hand
+ * occupant rides the product's own slide — or the keyframe this module's
+ * stylesheet adds for the OPEN direction (`data-enhc-opening`).
+ *
+ * The pinch is three writes and one variable:
  *
  *   1. at the click, before the product writes the track, the conversation
- *      viewport's width is read (the CLIP every child of it is painted inside);
- *   2. in the commit's own task the clip is pinned back to the wider of the two
- *      widths, so the boxes that are about to glide are never painted outside it;
- *   3. the payload's own measure — the transcript column's width, the composer
- *      capsule's width — is pinned to what the commit produced, so widening the
- *      clip re-centres those boxes instead of re-wrapping their text;
- *   4. each payload box is painted at its PRE-toggle left edge and eased to the
- *      left edge the layout actually landed on;
- *   5. when the ease ends, the offsets, the width pins and the clip pin are all
- *      dropped in ONE task, and the painted box does not move — the left edge
- *      the ease ended on IS the resting one.
+ *      viewport (`_scrollBody`) is pinned to its CURRENT width. That width is the
+ *      wider of the two resting states (the panel takes 768px out of the closed
+ *      one), and pinning it is what keeps the clip from shrinking under the
+ *      transcript in the commit frame;
+ *   2. in the commit's own task the pin is released long enough to READ the
+ *      product's target geometry, then re-applied at the wider of the two widths
+ *      with `padding-right` set to the value that reproduces the pre-toggle
+ *      content box;
+ *   3. `padding-right` is eased to the value that reproduces the post-toggle
+ *      content box. Both things the conversation is laid out against — the
+ *      column's `margin: 0 auto` centring and its responsive `max-width` — follow
+ *      continuously instead of stepping, and the clip's border box never moves;
+ *   4. `--dsh-chat-user-width`, the product's own measure for the column (written
+ *      inline on the conversation wrapper in the same commit that writes the
+ *      track), is registered as an animatable `<length>` and carries the same
+ *      300ms curve, so `max-width` interpolates on that clock too;
+ *   5. when the padding transition ends, the pin, the padding and the owner's
+ *      transition are dropped in ONE task, and the content box does not move.
  *
- * WHY THAT IS THE ONLY WAY TO GLIDE THE CONVERSATION
+ * WHY THE CLIP IS PINNED, AND WHY PADDING IS THE CHANNEL
  *
  * The conversation is not one box: the transcript column and the composer capsule
  * both live inside `_scrollBody`, the scroll container, and its padding box is
@@ -33,19 +43,24 @@
  * the new clip from its very first frame: measured on a 1707x1067 window, 588px
  * of transcript at its old 466px left edge ran 117px past the 937px clip and the
  * panel's surface covered that strip — the report "the area appears pressed
- * against the sidebar and only then translates". Holding the clip during the
- * carry is what removes that, and it is also why the payload's width has to be
- * pinned: without it, widening the clip returns the column to its 748px closed
- * measure and re-wraps the transcript on the frame the carry starts.
+ * against the sidebar and only then translates". Holding the clip is what removes
+ * that, and it is also what makes padding a legal channel: with the border box
+ * pinned, `padding-right` IS the distance from the content box's right edge to
+ * the clip's edge, so a transition on it is the squeeze itself.
  *
- * The one thing this does not do is grow the payload smoothly. The column's
- * measure IS a function of the clip (748px closed, 588px open on that window), so
- * the re-wrap has to happen somewhere: it happens in the commit frame, once, and
- * both ends of the carry are then exact — the box starts where it was and ends
- * where the layout rests. Animating the width instead measures p50 7.3ms /
- * p90 53.8ms per frame on a 2.9k-node conversation (4.2 / 8.2 idle-adjacent) and
- * ~4x that on the long threads this product is used for, which is the 13fps
- * squeeze this module exists to remove.
+ * WHY A TRANSITION AND NOT A PER-FRAME CARRY
+ *
+ * The previous answer, retained below uncalled as the rollback path (`startFlip`,
+ * `startWidthCarry`, `MOTION_ENABLED = false`), carried each payload box by left
+ * + width inside the pinned clip. It is geometrically exact, but the transcript
+ * re-wraps on every frame of the ease and every frame needs a JavaScript
+ * measurement: measured 5-6 painted positions per 300ms toggle on a long
+ * conversation, and on a 2.9k-node one the animated width cost p50 7.3ms /
+ * p90 53.8ms per frame (4.2 / 8.2 idle-adjacent), ~4x that on the long threads
+ * this product is used for. The pinch does the same "hold the clip, move the
+ * content box" with one property change the browser interpolates itself:
+ * measured 6+ intermediate widths per toggle, all three transitions starting in
+ * the same millisecond, and no JavaScript on the animation frames.
  *
  * The header is the one host carried by WIDTH instead, because its LEFT edge is
  * pinned to the left column and only its right edge travels; its content (the
