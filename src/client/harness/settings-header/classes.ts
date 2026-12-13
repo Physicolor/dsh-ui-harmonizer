@@ -14,3 +14,13 @@
 export const TITLE_CLASS = 'enhc-page-title'
 /** Page-description class, carrying the closing hairline. */
 export const INTRO_CLASS = 'enhc-page-intro'
+
+/**
+ * Attribution mark on the header nodes THIS PLUGIN rendered.
+ *
+ * The reconciler's classes cannot answer "is this heading ours?": it stamps the
+ * product's own headings with the same pair. This attribute can, and the General
+ * header needs the answer before it may suppress itself — see
+ * `self/settings/general-header.tsx`.
+ */
+export const HEADER_MARK_ATTR = 'data-enhc-page-header'

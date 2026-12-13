@@ -9,7 +9,7 @@
  */
 
 import * as React from 'react'
-import { TITLE_CLASS, INTRO_CLASS } from './classes.ts'
+import { TITLE_CLASS, INTRO_CLASS, HEADER_MARK_ATTR } from './classes.ts'
 
 /**
  * The page header as a React element: exactly the two nodes a foreign page
@@ -20,7 +20,7 @@ import { TITLE_CLASS, INTRO_CLASS } from './classes.ts'
  */
 export function SettingsPageHeader({ title, intro }: { title: string, intro: string }): React.ReactElement {
   return React.createElement(React.Fragment, null,
-    React.createElement('h2', { className: TITLE_CLASS, key: 'title' }, title),
-    React.createElement('p', { className: INTRO_CLASS, key: 'intro' }, intro),
+    React.createElement('h2', { className: TITLE_CLASS, key: 'title', [HEADER_MARK_ATTR]: '' }, title),
+    React.createElement('p', { className: INTRO_CLASS, key: 'intro', [HEADER_MARK_ATTR]: '' }, intro),
   )
 }
