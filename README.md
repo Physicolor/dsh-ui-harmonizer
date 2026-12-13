@@ -158,6 +158,15 @@ pnpm run check      # typecheck + build
 
 ## Changelog
 
+### v0.9.7 — one page title in Settings → General (folds in the never-published panel glide)
+
+Owner's screenshot, 2026-12-13, on DSH 0.3.0-rc.1: "通用设置" printed twice — once as the page header, then again between "常规" and the first row.
+
+- Root cause: 0.3.0-rc.1 renders the General page's own `h2` (`RmVo8q_title`, y=212) at the top of `settings.section`, outside the first card. `GeneralHeader` (registered first in `settings.general.item` since 0.9.0 to complete pages that shipped no header) then landed inside that card (`h2.enhc-page-title`, y=297) with the same text.
+- Fix: the header recipe marks its own two nodes with `data-enhc-page-header`; `GeneralHeader` checks in a layout effect (before paint) whether the section already carries a heading it did not render, and returns nothing when it does. Builds without a native title keep the injected header; the reconciler, the official DOM and every other page are untouched. See `docs/handoff/SETTINGS-HEADER-DEDUPE-2026-12-13.md`.
+- Verification: `scripts/verify/settings-header.cjs` — with the fresh bundle spliced into the live page (no `lib/` write, no restart) **22/22** checks pass: one H2 on General, the card starts at 语言, exactly one stamped title on every other page, round trip stable. The same check against the installed bundle scores **16/22**, failing exactly the duplicate-title assertions.
+- Also in this release (never published since 0.9.6): the right-panel toggle pins the content box and glides to the final width instead of the per-frame FLIP, and the navigator stops measuring inside the toggle window (`harness/chrome/instant-track.ts`); `engines.dsh` admits the 0.3 line. See `docs/handoff/PANEL-SQUEEZE-2026-11-26.md`.
+
 ### v0.9.6 — the session tab's underline spans its label again (folds in the never-published 0.9.4 / 0.9.5)
 
 Owner's screenshot, 2026-11-12: the 对话 tab's blue bar was a stub and the label sat above the mode badge.
