@@ -138,7 +138,7 @@ pnpm run check      # typecheck + build
 
 ## Compatibility
 
-- DeepSeek Harness `0.1.0-rc.6` and compatible later `0.1.x`;
+- DeepSeek Harness `0.1.0-rc.6` and compatible later releases through the `0.3.x` line (`engines.dsh` `>=0.1.0-rc.6 <0.4.0-0`); the `0.3.0-rc.1` client surfaces this plugin touches — slots, `Menu`/`Tooltip` primitives, React 19 — were audited against the release's upgrade guides, and the declarations now admit it instead of refusing it;
 - Integrates via official slots, coexisting with better-sidebar, dsh-widgets, dshmarket, etc. by slot order;
 - Known reconciliation targets: `dsh-better-sidebar`, `dsh-widgets`, `dsh-context`, `dsh-notification`, `dshmarket`;
 - Right-side reservations (the pinned summary's `--dps-right-space`, the widgets rail's claim) are settled in the toggle's own task, so the panel's track and the reservation never squeeze the conversation twice — see the changelog entry on the reservation riding the snap. `dsh-pinned-summary` publishes its reservation in the toggle's own microtask from its side;

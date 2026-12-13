@@ -1,6 +1,6 @@
 {
   "name": "dsh-ui-harmonizer",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "DeepSeek 设计规范：统一 Harness 界面语言，并为社区插件做针对性适配，附只读兼容性审计。",
   "type": "module",
   "main": "lib/index.js",
@@ -73,13 +73,13 @@
     }
   },
   "engines": {
-    "dsh": ">=0.1.0-rc.6 <0.3.0-0"
+    "dsh": ">=0.1.0-rc.6 <0.4.0-0"
   },
   "dependencies": {},
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1"
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.3.0-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
