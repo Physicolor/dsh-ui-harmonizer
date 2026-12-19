@@ -20,12 +20,16 @@
  *    the plugin lists stay the single, auditable record of what we touch.
  *  - TEXT ONLY: no node is moved, removed or re-created, so React stays
  *    authoritative and a re-render simply means the adapter runs again. Every
- *    rewritten element carries a marker attribute, which is also what keeps the
- *    observer from looping.
+ *    rewritten element carries a marker attribute. User-editable nodes (Lexical
+ *    drafts, inputs) are never touched, and the observer drops the records its
+ *    own writes produce so it cannot loop on itself.
  *  - Reversible: dispose puts back the exact text / attribute value we overwrote.
  *    Removing the marker alone is NOT enough — React considers the string it
  *    rendered unchanged after our write and would never repaint it.
  */
+
+/** Which surface a rule is allowed to rewrite. */
+export type TextSurface = 'text' | 'attributes'
 
 /** One visible-string rule: a pattern and the text it becomes. */
 export interface TextRule {
@@ -34,6 +38,8 @@ export interface TextRule {
   readonly match: RegExp
   /** The replacement text for a match. */
   readonly replace: (match: RegExpMatchArray) => string
+  /** Surfaces this rule applies to; omitted means both text and attributes. */
+  readonly surfaces?: readonly TextSurface[]
 }
 
 /** One normalized third-party surface. */
@@ -52,10 +58,17 @@ export interface TextAdapter {
 /** Marker attribute written on an element once its text is normalized. */
 const MARK = 'data-enhc-normalized'
 
-/** Apply every rule to one string, or return the input unchanged. */
-export function normalize(text: string, adapter: TextAdapter): string {
+/** True when the element is user-editable content (Lexical draft, input, textarea) that adapters must never rewrite. */
+function isEditable(el: Element): boolean {
+  if (el instanceof HTMLElement && el.isContentEditable) return true
+  return el.closest('input, textarea, select') !== null
+}
+
+/** Apply every rule for one surface to a string, or return the input unchanged. */
+export function normalize(text: string, adapter: TextAdapter, surface: TextSurface = 'text'): string {
   let next = text
   for (const rule of adapter.rules) {
+    if (rule.surfaces !== undefined && !rule.surfaces.includes(surface)) continue
     if (!rule.match.test(next)) continue
     next = next.replace(rule.match, (...args: unknown[]) => rule.replace(args as unknown as RegExpMatchArray))
   }
@@ -98,11 +111,15 @@ export function mountTextAdapters(adapters: readonly TextAdapter[]): () => void 
     // LEAF elements only: rewriting a parent's textContent would delete the React-owned
     // children it renders (the model chip is a button whose two spans are the shell's).
     if (el.children.length > 0) return
+    // Never touch the user's own words: a Lexical draft text node inside the composer
+    // is editable (`isContentEditable`), and rewriting it makes the editor restore its
+    // state, which re-triggers the observer and pegs the renderer in a tight loop.
+    if (isEditable(el)) return
     const text = el.textContent ?? ''
     // A chip label is short by construction; the cap keeps a mutating leaf from
     // being scanned on every keystroke of an unrelated field.
     if (text === '' || text.length > 80) return
-    const next = normalize(text, adapter)
+    const next = normalize(text, adapter, 'text')
     if (next === text) return
     // The value we are about to overwrite is the last one React painted, so it is
     // the one to restore (a later re-write refreshes it).
@@ -112,31 +129,53 @@ export function mountTextAdapters(adapters: readonly TextAdapter[]): () => void 
   }
 
   const rewriteAttribute = (el: Element, name: string, adapter: TextAdapter): void => {
+    if (isEditable(el)) return
     const raw = el.getAttribute(name)
     if (raw === null || raw === '' || raw.length > 240) return
-    const next = normalize(raw, adapter)
+    const next = normalize(raw, adapter, 'attributes')
     if (next === raw) return
     record(el).attributes.set(name, raw)
     el.setAttribute(name, next)
     el.setAttribute(MARK, adapter.plugin)
   }
 
+  let observer: MutationObserver | undefined
+  let applying = false
+
   const apply = (): void => {
-    // A node React unmounted is gone for good; drop its record so the map tracks
-    // the live document rather than the whole session's history.
-    for (const el of written.keys()) if (!el.isConnected) written.delete(el)
-    for (const adapter of adapters) {
-      for (const root of document.querySelectorAll(adapter.scope)) {
-        for (const el of root.querySelectorAll('span, button')) rewriteText(el, adapter)
-        for (const name of adapter.attributes ?? []) {
-          for (const el of root.querySelectorAll(`[${name}]`)) rewriteAttribute(el, name, adapter)
+    if (applying) return
+    applying = true
+    try {
+      // A node React unmounted is gone for good; drop its record so the map tracks
+      // the live document rather than the whole session's history.
+      for (const el of written.keys()) if (!el.isConnected) written.delete(el)
+      for (const adapter of adapters) {
+        for (const root of document.querySelectorAll(adapter.scope)) {
+          for (const el of root.querySelectorAll('span, button')) rewriteText(el, adapter)
+          for (const name of adapter.attributes ?? []) {
+            for (const el of root.querySelectorAll(`[${name}]`)) rewriteAttribute(el, name, adapter)
+          }
         }
       }
+    } finally {
+      applying = false
+      // Swallow the mutation records produced by our own writes so the observer
+      // does not re-run `apply` for changes the adapter itself just made.
+      observer?.takeRecords()
     }
   }
 
   apply()
-  const observer = new MutationObserver(apply)
+  observer = new MutationObserver((records) => {
+    // Typing in the composer (or any editor reconcile inside it) is editable
+    // churn, not a provider surface change; skip the full scan for it.
+    const editable = records.every((rec) => {
+      const el = rec.target instanceof Element ? rec.target : rec.target.parentElement
+      return el !== null && isEditable(el)
+    })
+    if (editable) return
+    apply()
+  })
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'aria-label'] })
   // The model chip arrives with the session and re-renders on every model change, so
   // one short retry window covers the first paint without a permanent timer.

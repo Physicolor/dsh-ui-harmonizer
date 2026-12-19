@@ -31,7 +31,7 @@ export const COMMANDCODE_TEXT_ADAPTERS: readonly TextAdapter[] = [
     rules: [
       { note: 'drop the provider brand suffix from a model name (the chip label, its tooltip and its aria-label)', match: /\s*[（(]\s*CC\s*[)）]/gu, replace: () => '' },
       { note: 'title-case a reasoning-effort label', match: /^(off|minimal|low|medium|high|max)$/u, replace: titleCase },
-      { note: 'title-case the effort at the end of a title/aria-label', match: /([·，,]|\s)(off|minimal|low|medium|high|max)\s*$/u, replace: (m) => `${m[1] ?? ''}${(m[2] ?? '').charAt(0).toUpperCase()}${(m[2] ?? '').slice(1).toLowerCase()}` },
+      { note: 'title-case the effort at the end of a title/aria-label', surfaces: ['attributes'], match: /([·，,]|\s)(off|minimal|low|medium|high|max)\s*$/u, replace: (m) => `${m[1] ?? ''}${(m[2] ?? '').charAt(0).toUpperCase()}${(m[2] ?? '').slice(1).toLowerCase()}` },
     ],
   },
 ]

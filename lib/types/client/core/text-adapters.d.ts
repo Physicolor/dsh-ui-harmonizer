@@ -20,12 +20,15 @@
  *    the plugin lists stay the single, auditable record of what we touch.
  *  - TEXT ONLY: no node is moved, removed or re-created, so React stays
  *    authoritative and a re-render simply means the adapter runs again. Every
- *    rewritten element carries a marker attribute, which is also what keeps the
- *    observer from looping.
+ *    rewritten element carries a marker attribute. User-editable nodes (Lexical
+ *    drafts, inputs) are never touched, and the observer drops the records its
+ *    own writes produce so it cannot loop on itself.
  *  - Reversible: dispose puts back the exact text / attribute value we overwrote.
  *    Removing the marker alone is NOT enough — React considers the string it
  *    rendered unchanged after our write and would never repaint it.
  */
+/** Which surface a rule is allowed to rewrite. */
+export type TextSurface = 'text' | 'attributes';
 /** One visible-string rule: a pattern and the text it becomes. */
 export interface TextRule {
     /** What the rule does, in one line (quoted by the README's adapter list). */
@@ -33,6 +36,8 @@ export interface TextRule {
     readonly match: RegExp;
     /** The replacement text for a match. */
     readonly replace: (match: RegExpMatchArray) => string;
+    /** Surfaces this rule applies to; omitted means both text and attributes. */
+    readonly surfaces?: readonly TextSurface[];
 }
 /** One normalized third-party surface. */
 export interface TextAdapter {
@@ -46,8 +51,8 @@ export interface TextAdapter {
     readonly attributes?: readonly string[];
     readonly rules: readonly TextRule[];
 }
-/** Apply every rule to one string, or return the input unchanged. */
-export declare function normalize(text: string, adapter: TextAdapter): string;
+/** Apply every rule for one surface to a string, or return the input unchanged. */
+export declare function normalize(text: string, adapter: TextAdapter, surface?: TextSurface): string;
 /**
  * Start normalizing the third-party surfaces listed in `adapters`.
  *
