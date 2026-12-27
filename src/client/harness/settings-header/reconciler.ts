@@ -1,38 +1,9 @@
 /**
- * Harness UI Harmonizer — the ONE settings-page header reconciler.
- *
- * Every settings page in the product opens with the same two nodes: an `<h2>`
- * page title and a `<p>` page description, as siblings inside the page's own
- * container. That is the whole skeleton — the official pages ship exactly it
- * (`rtSEdW_section > h2.rtSEdW_title + p.rtSEdW_intro`, `zGbnIq_*`, `pbvGtq_*`).
- *
- * Layer: harness. This module is the single owner of that block on pages we do
- * NOT render: it marks the real heading and description with our class pair
- * (`./classes.ts`), injects the heading when a page ships a description but no
- * title, and makes the title→description distance the OFFICIAL one on every
- * page. Our own pages use the React recipe in `./recipe.tsx` and must end up
- * structurally identical.
- *
- * TWO INVARIANTS, measured on the live panel (scripts/probe-header-geometry.mjs):
- *
- * 1. **Identical coordinates.** The title's viewport position is the same on
- *    every page. The container usually starts flush (measured: title top is the
- *    same 54px below the dialog on all eight pages), and a container that adds
- *    its own `padding-top`/`border-top` is compensated with a matching negative
- *    margin on the title.
- * 2. **Official spacing.** The product's own title→description distance is the
- *    section container's `gap` — 12px on every official page (measured with this
- *    plugin's stylesheets disabled: models / agent presets / bundled plugins all
- *    read 12px). Container gaps differ per page (4 / 12 / 16 / none), and a
- *    block container has no gap at all, so the reconciler MEASURES the container
- *    and writes the difference onto the description's `margin-top`:
- *    `margin-top = 12px − containerGap`. One number, identical on every page,
- *    including third-party ones whose container has its own rhythm.
- *
- * Both are inline styles written by the reconciler and removed again on dispose,
- * so a page that is not a settings section is never touched.
+ * Align the headings of settings pages owned by Harness. A real heading
+ * takes precedence, including on pages such as General with no introduction.
+ * Community pages are scoped separately in plugin-parts.ts. The fallback
+ * below never promotes a field description into a page introduction.
  */
-
 import { getKnownTitles } from '../../core/i18n.ts'
 import { layoutContainer } from '../../core/dom/layout-container.ts'
 import { TITLE_CLASS, INTRO_CLASS } from './classes.ts'
@@ -40,12 +11,19 @@ import { TITLE_CLASS, INTRO_CLASS } from './classes.ts'
 /** The official title→description distance: the official section's own `gap`. */
 const OFFICIAL_HEAD_GAP = 12
 
-/** Description candidate: `<p>` plus the vocabulary third-party pages use. */
 const INTRO_SELECTOR = "p, [class$='_intro'], [class$='_subtitle'], [class$='_sub']"
+const NESTED_SCOPE = [
+  '[class$="_row"]', '[class$="_rowCard"]', '[class$="_card"]', '[class$="_field"]',
+  'form', 'button', '[hidden]', '[aria-live]', '[role="status"]', '[role="alert"]',
+  '[data-enhc-native]', '[data-enhc-page-header]',
+].join(',')
 
-/** Anything inside these is a row/card-level label, never the page header. */
-const NESTED_SCOPE = "[class$='_row'], [class$='_rowCard'], [class$='_card'], [class$='_field']"
-
+function pageNode(owner: Element, node: Element): boolean {
+  if (node.closest('[data-slot-item]') !== owner || node.closest(NESTED_SCOPE)) return false
+  const parent = node.parentElement
+  return parent === owner || parent === owner.firstElementChild ||
+    !!(parent?.matches('header') && parent.parentElement === owner.firstElementChild)
+}
 /**
  * A cheap content digest for the header fingerprint.
  *
@@ -79,7 +57,7 @@ interface Applied {
   /** The `<h2>` this plugin injected for a page that had no title. */
   injected: HTMLElement | null
   /** Nodes whose (inline) spacing we set, and which properties. */
-  spaced: Array<{ el: HTMLElement, property: string }>
+  spaced: Array<{ el: HTMLElement, value: string, previous: string, priority: string }>
   /** Last resolved pair, so an unchanged page skips the layout read. */
   title: Element | null
   intro: Element | null
@@ -103,7 +81,11 @@ const applied = new Map<Element, Applied>()
  */
 function release(record: Applied, keepInjected: HTMLElement | null = null): void {
   for (const node of record.stamped) node.classList.remove(TITLE_CLASS, INTRO_CLASS)
-  for (const { el, property } of record.spaced) el.style.removeProperty(property)
+  for (const { el, previous, priority, value } of record.spaced) {
+    if (el.style.marginTop !== value || el.style.getPropertyPriority('margin-top')) continue
+    if (previous) el.style.setProperty('margin-top',previous,priority)
+    else el.style.removeProperty('margin-top')
+  }
   if (record.injected !== null && record.injected !== keepInjected) record.injected.remove()
   record.injected = keepInjected
   record.stamped = []
@@ -119,49 +101,28 @@ function prune(): void {
   }
 }
 
-/**
- * The page's title node.
- *
- * A real heading wins. The class-name vocabulary (`_title` / `_heading`) is only
- * a fallback, and a match there must not be a WRAPPER: `dsh_notification_heading`
- * is a head box that CONTAINS the `<h2>`, and treating it as the title put our
- * 18/600 rule on the box — the description inherits the weight and the box's own
- * gap is replaced. Nodes that already wrap a heading are therefore rejected, as
- * are row/card-level labels.
- * @param section - the `settings.section` root.
- * @returns the title node, or null when the page has none.
- */
-function findTitle(section: Element): HTMLElement | null {
-  const usable = (node: Element): boolean => node.closest(NESTED_SCOPE) === null
-  for (const node of section.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-    if (usable(node) && node instanceof HTMLElement) return node
-  }
-  for (const node of section.querySelectorAll("[class$='_title'], [class$='_heading']")) {
-    if (!usable(node)) continue
-    if (node.querySelector('h1, h2, h3, h4, h5, h6') !== null) continue
-    if (node instanceof HTMLElement) return node
+function findTitle(owner: Element, injected: HTMLElement | null): HTMLElement | null {
+  for (const selector of ['h1,h2,[role="heading"][aria-level="1"]', '[class$="_title"],[class$="_heading"]']) {
+    for (const node of owner.querySelectorAll<HTMLElement>(selector)) {
+      if (node === injected || !pageNode(owner,node) || !node.textContent?.trim()) continue
+      if (node.querySelector('h1,h2,button,input,select')) continue
+      return node
+    }
   }
   return null
 }
 
-/**
- * The page's description node: the first description-like node with real text
- * that is not a field/row/card caption. First in document order is deliberate —
- * when a page styles a wrapper (`div.nUhMVa_sub` around its own `<p>`), the
- * wrapper is the node the page itself presents as the intro, and stamping the
- * inner paragraph instead would leave the page's own box unstyled.
- * @param section - the `settings.section` root.
- * @returns the description node, or null when the page has none.
- */
-function findIntro(section: Element): HTMLElement | null {
-  for (const node of section.querySelectorAll(INTRO_SELECTOR)) {
-    if (node.closest(NESTED_SCOPE) !== null) continue
-    if ((node.textContent ?? '').trim().length <= 6) continue
-    if (node instanceof HTMLElement) return node
+function findIntro(owner: Element, title: HTMLElement | null): HTMLElement | null {
+  for (const node of owner.querySelectorAll<HTMLElement>(INTRO_SELECTOR)) {
+    if (!pageNode(owner,node) || !node.textContent?.trim()) continue
+    if (node.querySelector('button,input,select,a,svg,[role="status"]')) continue
+    if (title && !areSiblings(title,node)) continue
+    if (node.matches('p') && node.previousElementSibling && node.previousElementSibling !== title &&
+        !node.previousElementSibling.classList.contains(TITLE_CLASS)) continue
+    return node
   }
   return null
 }
-
 /**
  * Whether the two header nodes share their parent, i.e. the page laid them out
  * as the official skeleton does. Only then can the gap between them be measured
@@ -184,18 +145,9 @@ function areSiblings(title: Element, intro: Element): boolean {
  * @returns the title text, or '' when it cannot be resolved.
  */
 function resolveInjectedTitle(intro: Element): string {
-  for (const el of document.querySelectorAll('[role="dialog"] nav button')) {
-    if (el.getAttribute('aria-current') === 'true' || el.classList.toString().includes('_active')) {
-      const text = el.textContent?.trim() ?? ''
-      if (text !== '') return text
-    }
-  }
-  for (const el of document.querySelectorAll("[class$='_navCell']")) {
-    if (el.getAttribute('aria-current') === 'true' || /(^|\s)\S*_active(\s|$)/u.test(el.className)) {
-      const text = el.textContent?.trim() ?? ''
-      if (text !== '') return text
-    }
-  }
+  const nav = intro.closest('[role="dialog"]')?.querySelector('nav button[aria-current="true"]')
+  const name = nav?.querySelector('[class$="_navLabel"]')?.textContent?.trim() || nav?.textContent?.trim()
+  if (name && name.length < 96) return name
   const text = (intro.textContent ?? '').trim()
   const hit = getKnownTitles().find(([prefix]) => text.startsWith(prefix))
   return hit?.[1] ?? ''
@@ -210,30 +162,27 @@ function resolveInjectedTitle(intro: Element): string {
  * wrapper it did not render).
  * @param section - the `settings.section` root.
  */
-function normalizeSection(section: Element): void {
-  const intro = findIntro(section)
-  if (intro === null) return
-
-  const record = applied.get(section) ?? { stamped: [], injected: null, spaced: [], title: null, intro: null, signature: '' }
-  let title = findTitle(section)
-  if (title === null) {
-    const text = resolveInjectedTitle(intro)
-    if (text === '') return
-    if (record.injected === null || !record.injected.isConnected) {
-      const injected = document.createElement('h2')
-      injected.className = TITLE_CLASS
-      injected.textContent = text
-      intro.parentElement?.insertBefore(injected, intro)
-      record.injected = injected
-      console.info(`[harness-ui-harmonizer] injected settings page title: ${JSON.stringify(text)}`)
-    } else if (record.injected.textContent !== text) {
-      record.injected.textContent = text
+function normalizeSection(section: Element, owner: Element): void {
+  const record: Applied = applied.get(section) ?? { stamped: [], injected: null, spaced: [], title: null, intro: null, signature: '' }
+  let title = findTitle(owner,record.injected)
+  const intro = findIntro(owner,title)
+  if (!title) {
+    const other = [...owner.querySelectorAll('h1,h2,[role="heading"]')].some(node =>
+      node !== record.injected && pageNode(owner,node))
+    const label = !other && intro && resolveInjectedTitle(intro)
+    if (!intro?.parentElement || !label) {
+      release(record)
+      applied.delete(section)
+      return
     }
-    title = record.injected
+    const heading = record.injected ?? document.createElement('h2')
+    if (heading.textContent !== label) heading.textContent = label
+    if (heading.parentElement !== intro.parentElement) intro.parentElement.insertBefore(heading,intro)
+    record.injected = heading
+    title = heading
   }
-
-  const siblings = areSiblings(title, intro)
-  const container = siblings ? layoutContainer(title.parentElement) : null
+  const siblings = !!intro && areSiblings(title, intro)
+  const container = layoutContainer(title.parentElement)
   // The official distance is the official section's own gap, so the correction
   // is (official − whatever this container contributes). A container that is not
   // a flex/grid box contributes nothing (rowGap reads "normal").
@@ -259,25 +208,25 @@ function normalizeSection(section: Element): void {
   // title injected in THIS pass is the work itself and has to survive.
   release(record, title === record.injected ? title : null)
   title.classList.add(TITLE_CLASS)
-  intro.classList.add(INTRO_CLASS)
-  record.stamped = [title, intro]
+  record.stamped = [title]
+  if (intro) {
+    intro.classList.add(INTRO_CLASS)
+    record.stamped.push(intro)
+  }
   record.title = title
   record.intro = intro
   record.signature = signature
 
-  if (siblings) {
-    // Written inline: the number depends on the page's own layout, and it has to
-    // beat whatever margin the page's stylesheet sets on its description.
-    if (Math.abs(gapCorrection) > 0.01) {
-      intro.style.marginTop = `${gapCorrection}px`
-      record.spaced.push({ el: intro, property: 'margin-top' })
-    }
-    if (containerInset > 0.01) {
-      title.style.marginTop = `${-containerInset}px`
-      record.spaced.push({ el: title, property: 'margin-top' })
-    }
+  // Restore author-supplied inline spacing, including its original priority.
+  const space = (el: HTMLElement, value: number): void => {
+    const previous = el.style.getPropertyValue('margin-top')
+    const priority = el.style.getPropertyPriority('margin-top')
+    el.style.marginTop = value + 'px'
+    record.spaced.push({el,previous,priority,value:el.style.marginTop})
   }
-
+  if (siblings && intro && Math.abs(gapCorrection) > .01) space(intro,gapCorrection)
+  if (container && owner.contains(container) && !title.previousElementSibling &&
+      containerInset > .01 && containerInset <= 24) space(title,-containerInset)
   applied.set(section, record)
 }
 
@@ -285,15 +234,22 @@ function normalizeSection(section: Element): void {
  * Mount the settings-page header normalizer.
  *
  * Re-scans on DOM/attribute changes (the settings panel renders its section
- * lazily and swaps it on navigation) and keeps polling briefly for a late
- * nav/section, exactly like the title fill it replaces — but now through one
- * code path that also handles the pages that DO ship a header.
+ * lazily and swaps it on navigation). Ignore changes outside the settings
+ * surface, especially timed widgets, panel transitions and streaming text.
  * @returns disposer that removes every class, inline spacing and injected title.
  */
 export function mountSettingsPageHeaders(): () => void {
   const scan = (): void => {
     const section = document.querySelector("[data-slot='settings.section']")
-    if (section !== null) normalizeSection(section)
+    // Attributed community entries have their own reversible policy. Do not
+    // run the legacy fallback on them, or on an unidentified nested form.
+    const host = section?.querySelector(':scope > [data-slot-item]')
+    const module = host?.getAttribute('data-plugin') ?? ''
+    if (section && host && module.startsWith('@deepseek-ai/')) normalizeSection(section,host)
+    else if (section) {
+      const record = applied.get(section)
+      if (record) { release(record); applied.delete(section) }
+    }
     prune()
   }
   scan()
@@ -308,20 +264,28 @@ export function mountSettingsPageHeaders(): () => void {
       scan()
     })
   }
-  const observer = new MutationObserver(schedule)
+  const sectionSelector = '[data-slot="settings.section"]'
+  const observer = new MutationObserver(records => {
+    if (frame) return
+    for (const record of records) {
+      if (record.target instanceof Element &&
+          record.target.closest(sectionSelector + ',[role="dialog"] nav')) return schedule()
+      if (record.type !== 'childList') continue
+      for (const el of [...record.addedNodes, ...record.removedNodes]) {
+        if (el instanceof Element && (el.matches(sectionSelector) ||
+            (el.childElementCount && el.querySelector(sectionSelector)))) return schedule()
+      }
+    }
+  })
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: ['class', 'aria-current', 'aria-expanded'],
   })
-  const tick = window.setInterval(scan, 700)
-  const stopTick = window.setTimeout(() => window.clearInterval(tick), 12000)
   return () => {
     if (frame !== 0) window.cancelAnimationFrame(frame)
     observer.disconnect()
-    window.clearInterval(tick)
-    window.clearTimeout(stopTick)
     for (const [section, record] of applied) {
       release(record)
       applied.delete(section)

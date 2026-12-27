@@ -1,0 +1,8 @@
+/* The native items are border-box. Only offscreen items carry this marker.
+ * Auto keeps find-in-page, keyboard navigation and a11y content available. */
+@media screen {
+  [data-conversation-variant="main"] [data-chat-flow] > [data-slot="conversation.chat.flow"] > [data-enhc-history]:not(:focus-within) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--enhc-history-height);
+  }
+}

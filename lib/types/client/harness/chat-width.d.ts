@@ -8,7 +8,7 @@
 import type { EnhancerState } from '../core/state-model.ts';
 /** The product's width floor (`ConversationRoot`'s CONTENT_MIN). */
 export declare const CHAT_WIDTH_MIN = 640;
-/** The row's upper bound (the product's own adaptive ceiling tops out at 920). */
+/** Minimum range of the stepper. The host supports wider columns. */
 export declare const CHAT_WIDTH_MAX = 1000;
 /**
  * Clamp a width into the product's contract, measured against the live column
@@ -17,12 +17,19 @@ export declare const CHAT_WIDTH_MAX = 1000;
  * @returns the width the product will actually accept.
  */
 export declare function clampChatWidth(width: number): number;
+/** Keep both arrows usable after decreasing a wide preference in a small window. */
+export declare function stepperLimit(preference: number | null): number;
+/**
+ * Read the product's persisted chat width.
+ * @returns the stored width, or null when unset, unreadable, or not a number.
+ */
+export declare function readChatWidth(): number | null;
 /**
  * Publish a width on the product's channel: the persisted key AND the inline
  * property the CSS axis reads.
- * @param width - a width already clamped by {@link clampChatWidth}.
+ * @param width - explicit user preference, or null to restore host sizing.
  */
-export declare function writeChatWidth(width: number): void;
+export declare function writeChatWidth(width: number | null): void;
 /**
  * Adopt the product's persisted chat width INTO a live state object.
  * @param state - the live state object to update in place.

@@ -1721,6 +1721,10 @@ export function mountInstantTrack(): () => void {
     if (!root.classList.contains(PANEL_GLIDE_CLASS)) return
     const target = event.target
     if (!(target instanceof Element) || target.closest(TOGGLE_SELECTOR) === null) return
+    // The modern shell has its own entering dock and an inset resolver. A
+    // second snap would leave the old reservation over the new column. Let
+    // that shell own its track; the scoped clamp follows the actual width.
+    if (document.querySelector('[data-conversation-content][data-conversation-variant="main"]')) return
     const frame = document.querySelector<HTMLElement>(FRAME_SELECTOR)
     const opening = openingFrom(frame)
     /**
@@ -2000,6 +2004,7 @@ export function mountInstantTrack(): () => void {
     if (!root.classList.contains(PANEL_GLIDE_CLASS)) return
     const target = event.target
     if (!(target instanceof Element) || target.closest('[class*="sessionRow"]') === null) return
+    if (document.querySelector('[data-conversation-content][data-conversation-variant="main"]')) return
     // A conversation switch re-mounts the view and can close the panel in the same
     // commit. The frame's permanent `grid-template-columns` ease is there for the
     // LEFT toggle; letting it run over a switch turns the new view's first layout

@@ -1,5 +1,5 @@
 ---
-description: "统一 Harness 界面语言，并为社区插件做针对性适配，附只读兼容性审计。"
+description: "按宿主插槽和界面结构协调社区插件，支持逐项查看样式差异和保留原样。"
 ---
 
 <p align="right"><a href="README.md">English</a> · <b>简体中文</b></p>
@@ -11,15 +11,15 @@ description: "统一 Harness 界面语言，并为社区插件做针对性适配
 <h1 align="center">DSH UI Harmonizer</h1>
 
 <p align="center">
-  <strong>DeepSeek Harness 打造的界面规范化与协调层</strong><br>
-  规范化官方界面 · 协调每个插件 · 设置页自动规范器 · 界面定制（宽度、字体、侧栏开合平顺）</p>
+  <strong>DeepSeek Harness 社区界面协调插件</strong><br>
+  调整字体、对话宽度与动效，按插件选择需要协调的界面。
+</p>
 
 <p align="center">
   <img src="https://img.shields.io/npm/v/dsh-ui-harmonizer?style=flat&label=latest%20release&color=4D6BFE" alt="Latest release">
   <img src="https://img.shields.io/npm/dt/dsh-ui-harmonizer?style=flat&label=total%20downloads&color=4D6BFE" alt="Total downloads">
   <a href="https://github.com/Physicolor/dsh-ui-harmonizer/stargazers"><img src="https://img.shields.io/github/stars/Physicolor/dsh-ui-harmonizer?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat" alt="MIT License">
-  <img src="https://img.shields.io/badge/DSH%200.1.x-4493F8?style=flat-square" alt="Supported: DeepSeek Harness 0.1.x">
 </p>
 
 ---
@@ -29,112 +29,106 @@ description: "统一 Harness 界面语言，并为社区插件做针对性适配
   它执行的规范在 <a href="https://physicolor.github.io/dsh-design-resources/">Physicolor/dsh-design-resources</a>。</sub>
 </p>
 
-> **一句话* 你装了一DSH 插件，界面却风格割裂？DSH UI Harmonizer 用*CSS 覆盖 + 运行DOM 协调**」把它们拉回官方设计语言—*不破坏任何插件源码、卸载即还原、零模型开销**
-DSH UI Harmonizer 是一*纯浏览器端（client-only*DSH bundle 插件。它不新增模型工具、不改写会话日志，只通过官方 `settings.section` / `settings.general.item` 槽位`--dsw-*` 语义令牌体系调整界面
----
+DSH UI Harmonizer 在浏览器端协调界面，在支持的宿主中提供按需读取的插件设计资料。插件自身不发起模型调用，不修改会话记录、宿主或其他插件的源码。
 
-## 当前功能
+## v0.10.0 使用指南
 
-### 🎨 官方 UI 规范
-| 能力 | 说明 |
+在「设置 → UI 兼容性」选择默认协调程度，再为需要例外的插件单独选择。旧版本的行为见[变更日志](#变更日志)。
+
+| 入口 | 可以做什么 |
 | --- | --- |
-| 顶部栏单行化 | 对话/轨迹选择器移入标题行，header 收成单行 |
-| 按钮胶囊家族 | Session log、组件、toggle 按钮统一32px 胶囊 |
-| 右侧栏贴边圆角矩| better-sidebar 面板覆盖式布局，header 不动 |
-| 设置页头统一 | 标题 18/600 + 描述 13px + hairline 收尾 |
-| 原生 title 悬浮提示统一 | `title` 属性改用官方深色气泡渲染，替代系统默认提示样式 |
-| 轮次导航按真实余量显示 | 官方用它自己插槽上的容器查询把轮次导航藏起来，而该插槽宽度就是对话滚动盒的内容宽度 —— 因此任何插件写在那个盒子上的 `padding-right` 预留、或右侧边栏，都会在正文两侧明明还有余量时把导航关掉。插件会实测正文两侧的空余条带并发布 `data-nav-room` 与 `--enhc-nav-free`：只要两侧各有 ≥ 56px 就把导航放回来，不足时保持官方原行为 |
+| 设置 → 通用设置 | 调整字体、应用范围和工作区字号。启动和改字体都会保留已有宽度选择。 |
+| 通用设置 → 显示 | 调整对话内容宽度或恢复自动宽度。可单独控制长对话按需绘制，让浏览器暂缓绘制视口以外较远的历史内容。 |
+| 通用设置 → 交互 → 菜单与窗口动效 | 为能识别且缺少过渡的模型菜单、菜单卡片、居中对话框补上进出动画。切换设置分区时移动选中背景。遵循系统的减少动态效果偏好。 |
+| 通用设置 → 交互 → 侧栏开合平顺 | 在支持的会话布局中协调侧栏、正文与输入区。窄窗口优先保护阅读和输入，具体流畅度取决于宿主、插件和内容。 |
+| 设置 → UI 兼容性 | 设置默认协调程度，也可给每个识别到的社区插件单独选择。访问中栏、输入栏或设置页后，展开样式差异可查看采样。 |
 
-### ♻️ 插件视觉协调
+较早的宿主如果没有「显示」或「交互」分组，相应选项会留在通用设置中。长对话按需绘制只在可识别的原生消息列表和支持相应特性的浏览器中启用。最近两轮、表单及嵌入的第三方控件会保留常规绘制。窗口关闭时优先完成原操作，含敏感控件或特别复杂的内容可能直接退场。
 
-| 协调对象 | 做法 |
-| --- | --- |
-| `dsh-better-sidebar` | toggle 按钮胶囊化、面板背景统一、布局协调、平滑过渡动|
-| `dsh-widgets` | 统计胶囊同族、header utilities 对齐 |
-| `dsh-context` | 其「上下文」视图会隐藏输入框座位，而组件栏正挂在这个座位里，整个组件区域随之消失；组件栏开启时把座位恢复为裁切 + 零高度，仪表盘保住整列、组件栏照常绘制。其「上下文洞察」仪表盘（`shell.overlay`）把框架层级交还回来：遮罩打开期间把该出口的 z-20 层叠上下文抬到 z-21 页眉之上（此前遮罩在页眉和挂在 body 上的组件放大层面前失效），彩色 `ContextIcon` 在两个 chrome 位置统一解析为 `currentColor`，仪表盘内的激活药丸不再使用深色主题的近白主色填充。仪表盘本身随后改穿**设置窗口**的外壳：`--dsw-radius-panel` 圆角、`bg-layer-2` 底色、`--dsw-elevation-prominent` 投影且不再描边，标题行采用对话框配方（顶部 22px / 两侧 24px 内边距、16px/24px 500 标题、28px 圆形关闭位），内容列自窗口顶端下移 54px、四周 24px 内边距，内部卡片统一到官方卡片 recipe（20px 圆角、12px 14px 内边距、10px 卡片列表间距）—— 见 `docs/dialog-window-style.md` |
-| `@omdsh-dev/dsh-genui` | `render_ui` 面板与工具卡片：宽度跟随「对话列最大宽度」（`--enhancer-content-width`，如 840px）而非冒泡到整列；修复折叠flex-nowrap 长标题撑宽根因并统一 11px/16px 内边距；`banner`/`steps` 等横贯块16px 左右间距规范（不向外扩盒）；svg/pre/canvas/img/mermaid 全部限宽护栏 |
-| 第三方设置页 | 自动补标题、删多余图标、统一间距格式 |
+### 如何决定协调程度
 
-### 🧹 设置页自动规范器 
-任何第三方插件往 `settings.section` 加页面时，若没有严格按官方规范设计，插件会自动修正：
+- **保留原样**。关闭属于该插件的外观调整。全局字体、宿主布局和其他插件的选择独立生效。
+- **标准**。按宿主样式对齐中栏的中性底色、输入栏按钮和设置文字，保留内部卡片布局。标题缺失且页面归属明确时，可用当前导航名称补足。简介缺失只提示。
+- **增强**。在标准基础上协调有明确边界的重复卡片、网格间距和设置行。只收起有装饰标记且不可交互的标题配图。保留帮助、品牌含义、状态色和无障碍名称。输入栏按钮在标准档已对齐，增强档不会重复放大。
+- **跟随默认**。移除这一个插件的个别选择。选择按模块标识存储在当前浏览器的本地偏好中。样式采样只在当前页面内存中保留。
 
-| 自动检查项 | 修正方式 |
-| --- | --- |
-| 缺页面标| 注入 18/600 标题（取导航项名或已知映射） |
-| 标题旁多余图| 移除标题logo，保留纯文字 |
-| 标题/描述贴太| 统一 4px 间距 + hairline 收尾 |
-| 字号/格式不统一 | 标题 18/600、描13/20 + `border-bottom` |
+识别依据包括宿主渲染器边界、插槽来源和界面结构。旧版宿主缺少归属标记时保留原样。自绘画布和无法确认用途的控件可能没有变化。插件可以给某部分加 `data-enhc-native` 以退出通用协调。模型名、提供方标识和推理档位保留提供方的原文。
 
-### 🎛界面定制
+### 同一个插件，三档有什么区别
 
-设置 → 通用设置中的"界面定制"块：对话宽度、markdown 字号、工作区字号、UI 字体、侧栏开合平顺均可实时调节。「侧栏开合平顺」（默认开）让右侧栏开合不再逐帧重排整个界面：轨道一步到位，位移改由正文列与输入框胶囊上的 cover 承担，两者都不触发强制布局；关闭后恢复官方原始缓动。
+打开「上下文洞察」，先看六张卡片之间的底色，再看卡片轮廓。
 
----
-
-## 工作原理
-
-插件按**作用对象**分层，而不是按文件类型堆放 —— 它同时协调两件事：(a) DSH 本体自身的界面规范，(b) 装在同一台机器上的各个社区插件。每个源文件只属于四层之一：
-
-| 层 | 回答什么 | 例子 |
+| 保留原样 | 标准 | 增强 |
 | --- | --- | --- |
-| `core/` | 与 DSH、与任何插件都无关的基础设施 | 状态模型与持久化、Harmony Contract、i18n、DOM/React 小工具 |
-| `harness/` | 针对 **DSH 本体**的规范化与修补 | 官方控件 recipe 复刻、设置页表头规范器、对话宽度通道、列轨道动画兜底、菜单宽度、样式表守护、原生 title 气泡、圆角卡片 |
-| `plugins/<包名>/` | 只服务于**某一个**社区插件 | `commandcode-provider` 文本归一、`dsh-widgets` 组件栏让位与手柄重锚、`dsh-better-sidebar` 面板、`dsh-genui` 宽度卫生 |
-| `self/` | 插件**自己**画的界面 | 设置 → 通用 的五行、字体选择器、Harmony Doctor 页 |
+| ![原有中栏与卡片](docs/comparison/native.png) | ![中栏跟随会话底色](docs/comparison/standard.png) | ![中栏与卡片一起协调](docs/comparison/enhanced.png) |
+| 原有灰底、阴影和 8 px 小圆角 | 中栏跟随会话底色，卡片保持原样 | 小卡圆角 16 px、间距 10 px，保留描边并收起静止时的阴影 |
 
-样式表按同一划分拆成 30 个 `.module.css` 分片，入口只有一个（`src/client/styles/index.ts`），**它的 import 顺序就是层叠顺序**。
+[深色原样](docs/comparison/dark-native.png) · [深色标准](docs/comparison/dark-standard.png) · [深色增强](docs/comparison/dark-enhanced.png)
 
-其余约束不变：
+深色中栏本身就和会话同色，所以前两张深色图相同。以上数字来自这组实测，其他界面以相邻宿主控件为准。
 
-- **零模型开销**：host（node）半是 no-op，全部改动发生在浏览器半；
-- **官方设计令牌**：所有样式走 `--dsw-*` 语义令牌，自动跟随明暗主题；
-- **两条注入通道**：静态规则（CSS Modules）+ 动态 `<style data-plugin>` 标签；
-- **可逆清理**：每个 `ctx.effect` 都返回 disposer，卸载后不留残留 —— 包括被搬迁过的 DOM 节点和被改写的第三方文案；
-- **Slot 接入**：`settings.general.item` / `settings.section` / `shell.overlay`。
+**输入栏 · 保留原样**
 
-护栏都在 `scripts/`：`tools/css-baseline.mjs`（编译后样式表的字节不变式）、`verify-frame-track.cjs`（列轨道动画 + 侧栏平顺）、`verify-rapid-toggle.cjs`（联按回归：连续点击后不得残留内联样式、不得遗留 cover、轨道不得漂移）、`verify/settings-page.cjs`（设置页信号）、`probes/harness/*`（选择器与网络体检）。
----
+![原有输入栏](docs/comparison/bar-before.png)
 
-## 安装
+**输入栏 · 标准和增强**
+
+![协调后的输入栏](docs/comparison/bar-after.png)
+
+Prompt 和 PUA 按钮原本就是 28 px 高、8 px 圆角。标准档参照相邻的权限按钮，把两者的字号从 12 调至 13 px，Prompt 图标从 14 调至 16 px，图文间隔从 6 调至 4 px。增强档保持这些尺寸。模板悬停、键盘操作和 PUA 开关仍由各插件负责。
+
+### 查看检查结果
+
+![UI 兼容性检查](docs/comparison/check.png)
+
+点击「运行检查」查看当前页面的样式和采样范围。未命中的规则可能属于尚未打开的页面。优先检查需要复核的项目，也可以先打开插件页面，再回来展开样式差异或导出报告。
+
+### 让开发助手查阅设计资料
+
+在「设置 → UI 兼容性 → 插件开发」中选择「复制给 AI」，粘贴到开发会话，补充要做的功能。也可以在支持技能的 DSH 会话输入 `/dsh-plugin-design`。默认只登记简短目录项，用到时才读取指引。安装时无需另行下载，停用后移除登记，项目及用户同名技能优先。
+
+兼容性检查只对当前页面取样。未命中的规则可能属于其他页面。开发工具没有技能入口时，可以直接阅读包内的 [设计索引](design/SKILL.md) 与 [输入栏示例](design/EXAMPLE.md)。[随包版本与许可](design/SOURCE.md)。
+
+![使用随包 Button 源码的输入提示示例](docs/comparison/example.png)
+
+截图来自 Desktop 0.3.0-rc.3 自带的 Web 宿主与 Chromium。测试使用隔离样例会话，加载 dsh-context 0.82.1、dsh-prompt 0.4.41、@michengai/dsh-pua 1.0.24 和 dsh-widgets 1.9.6。最后一张是使用随包设计资料开发的示范插件。
+
+### 对话区、留白和右侧边栏
+
+中栏承载对话、输入框与轮次导航。摘要和 Widgets 在同一竖列时只占一次宽度。右栏打开后，空间足够就保留两者，空间不够就让右栏暂时盖住辅助内容。收起时沿用用户先前的选择。宿主决定官方摘要是否可用。协调层不会强行打开它。
+
+开发者可先看 [插件界面设计指南](docs/plugin-design-guide.md)，也可把它直接交给智能体。指南用虚构的「会话笔记」插件说明十种任务各自适合放在哪里。设置页结构见 [设置分区](docs/settings-section-style.md)。优先使用宿主的会话面板分区，独立组件可选用 [uiHarmony 1.1](docs/conversation-rail-contract.md) 协商剩余空间。未接入的任意浮层不受协议自动管理。
+
+在 [界面协调验证记录](docs/compatibility-verification.md) 中查看隔离环境、侧栏前后对照、长对话检查和实测限制。
+
+## 安装与开发
+
+通过 Harness 插件列表安装已发布版本，或在目标 Web 配置中运行以下命令。
 
 ```sh
-# 通过 npm（插件市场）
 dsh plugin --profile web add dsh-ui-harmonizer
-
-# 本地开发（link 方式dsh plugin --profile web add link:D:/dsh-home/plugins/dsh-ui-harmonizer
 ```
 
-安装*硬刷新浏览器**（Ctrl+Shift+R），设置 通用设置 看到"界面定制"块
----
+本地仓库修改源码后重新构建，已加载的页面需要刷新。工作区内容和已发布包可能有差异。
 
-## 开
 ```sh
-pnpm install
-pnpm run build      # tsdown 构建 lib/
-pnpm run check      # 类型检+ 构建
+npm run build
+npm test
 ```
 
-- `peerDependencies`：`@deepseek-ai/dsh-client-ui-slots`、`dsh-client-runtime`（由 DSH web profile 提供）；
-- client 插件：`cordis.patch.yml` 插入 `ui-enhancer` 行，浏览器半`dsh.client` 声明
-- **修改后需同步**：`npx tsdown` 重建 同步`profiles/web/node_modules/dsh-ui-harmonizer/lib/` 硬刷新浏览器
----
-
-## 兼容
-- DeepSeek Harness `0.1.0-rc.6` 及兼容的后续 `0.1.x`
-- 通过官方 slot 接入，与 better-sidebar、dsh-widgets、dshmarket 等插件按 slot 顺序共处
-- 已知协调对象：`dsh-better-sidebar`、`dsh-widgets`、`dsh-context`、`dsh-notification`、`dshmarket`
-- 卸载/禁用后页面完全恢复默认，无残留
----
-
-## 路线
-- **阶段一 · 官方 UI 规范化**（进行中）：继续修复官方界面中未完善的部分；
-- **阶段二 · 插件兼容协调**（进行中）：检测并修复插件间的布局/样式冲突；
-- **阶段三 · 统一视觉风格**（进行中）：可选的视觉风格层——已落地 title 悬浮提示统一，待续：间距密度、更多圆角与动效统一；
-  - *液态玻璃探索*：规范化的终点是降低认知成本——统一的标题与提示消除的是「风格切换」的微疲劳；材质层统一更进一步：用一致的物理隐喻暗示层级与可交互性，让整个页面形成单一心理模型，减少视觉与认知负担。边界：只在语义 token / CSS 层实验——设置开关可选、大面积 backdrop 表面至多两处（控制 GPU 开销）、尊重减弱透明动效偏好、不支持时回退到现行实底样式、绝不触碰插件源码，且以可读性不降为底线；
-- **阶段四 · 生态共建**：沉淀为可扩展的规则注册机制。
----
+- `src/client/core/` 管理偏好、协议和界面状态。`harness/` 协调宿主，`plugins/` 存放已有的特定适配，`self/` 放置插件自己的设置与检查页。`styles/index.ts` 的导入顺序决定样式层叠次序。
+- 当前重点验证桌面程序 0.3.0-rc.3 的 Web 界面与 Widgets 1.9.6。兼容范围见 `package.json`。特定行为需要对应版本提供的结构，未逐一验证全部旧版本。
+- [隔离验证](scripts/verify/README.md) 使用本机安装的宿主、一次性配置和合成会话。无需登录个人账户。样式基线由 `scripts/tools/css-baseline.mjs` 核对。
 
 ## 变更日志
+
+### v0.10.0 — 按插件选择协调程度，保护草稿与侧栏子会话
+
+- 新增保留原样、标准、增强三档，按宿主边界和控件结构识别界面。兼容性检查可比较采样、展开详情和导出报告。
+- 在支持技能的宿主中按需提供 `/dsh-plugin-design`，附带设计规范、组件示例和来源许可。
+- 停止改写文本，消除恢复 `max` 等草稿时与编辑器反复互写的路径。感谢 [christinkaka 在 #8 中的定位](https://github.com/Physicolor/dsh-ui-harmonizer/pull/8)。
+- 采用 [Oscar-Williams 在 #6 中的两处选择器修改](https://github.com/Physicolor/dsh-ui-harmonizer/pull/6)，避免右栏子会话正文和输入框重复扣减宽度。
+- 改进顶栏空间分配、侧栏开合和长对话按需绘制。两份锁文件中的 `js-yaml` 更新至 4.3.2。
 
 ### v0.9.7 — 设置 → 通用设置只留一个页标题（并入从未发布的右栏滑行）
 

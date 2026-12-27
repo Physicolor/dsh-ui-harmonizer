@@ -224,12 +224,13 @@ let teardownPrevious: (() => void) | null = null
  * disposes the previous instance.
  * @returns disposer removing listeners, timers, the bubble and the style tag.
  */
-export function mountTitleTooltips(): () => void {
+export function mountTitleTooltips(allowed: (anchor: Element) => boolean = () => true): () => void {
   teardownPrevious?.()
   ensureBubble() // pre-create bubble + style tag so the first hover needs no setup
 
   const onMouseOver = (e: MouseEvent): void => {
-    const anchor = resolveAnchor(e.target)
+    const candidate = resolveAnchor(e.target)
+    const anchor = candidate && allowed(candidate) ? candidate : null
     if (anchor !== null && anchor === active?.el) return // re-entering descendants
     if (anchor === null) {
       // Moving onto a sibling without a title leaves through mouseout; hover
@@ -249,7 +250,8 @@ export function mountTitleTooltips(): () => void {
   }
 
   const onFocusIn = (e: FocusEvent): void => {
-    const anchor = resolveAnchor(e.target)
+    const candidate = resolveAnchor(e.target)
+    const anchor = candidate && allowed(candidate) ? candidate : null
     if (anchor === null || anchor === active?.el) return
     settle()
     const title = anchor.getAttribute('title')

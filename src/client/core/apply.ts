@@ -19,7 +19,7 @@
 import type { EnhancerState } from './state-model.ts'
 import { VARS } from './harmony/contract.ts'
 import { saveState } from './state-store.ts'
-import { clampChatWidth, writeChatWidth } from '../harness/chat-width.ts'
+import { clampChatWidth, readChatWidth } from '../harness/chat-width.ts'
 import { applyFont, clearFontProps } from '../harness/fonts.ts'
 import { PANEL_GLIDE_CLASS } from '../harness/chrome/instant-track.ts'
 
@@ -52,8 +52,9 @@ const ROOT_PROPERTIES = [
 export function applyState(state: EnhancerState): void {
   saveState(state)
   const root = document.documentElement
-  const width = clampChatWidth(state.width)
-  writeChatWidth(width)
+  // A short-lived viewport constraint is never a new user preference. The
+  // host stays adaptive until a width control is deliberately operated.
+  const width = clampChatWidth(readChatWidth() ?? state.width)
   const scale = String(state.sidebarSize / 14)
   root.style.setProperty(VARS.contentWidth, `${width}px`)
   root.style.setProperty(VARS.sidebarScale, scale)
@@ -64,7 +65,8 @@ export function applyState(state: EnhancerState): void {
   // opening slide only apply while this class is present), so one switch turns
   // off both halves. This stays a CLASS: it is written once per settings change,
   // where the theme observer's rebuild is paid once, not twice per toggle.
-  root.classList.toggle(PANEL_GLIDE_CLASS, state.panelGlide)
+  root.classList.toggle(PANEL_GLIDE_CLASS, state.panelGlide && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  root.classList.toggle('enhc-surface-motion', state.surfaceMotion)
   applyFont(state)
 }
 
@@ -78,6 +80,7 @@ export function disposeDynamicStyle(): void {
   const root = document.documentElement
   for (const property of ROOT_PROPERTIES) root.style.removeProperty(property)
   root.classList.remove(PANEL_GLIDE_CLASS)
+  root.classList.remove('enhc-surface-motion')
   /* Removed in 0.10.0: the center-column rounded card. A page that is still
    * running an older build of this plugin (a hot update, an open tab) can have
    * the class on `<html>`; dropping it here is what keeps the removal

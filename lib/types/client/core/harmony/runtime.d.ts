@@ -3,9 +3,11 @@
  * material watcher.
  */
 import { type HarmonyService } from './contract.ts';
+import { type Space } from './rail.ts';
 /** Live contract instance; one per plugin fiber. */
 export interface HarmonyRuntime {
     service: HarmonyService;
+    setSpace: (left: Space, right: Space) => void;
     /** Push the material state into the published variables. */
     refreshMaterial: () => void;
     dispose: () => void;

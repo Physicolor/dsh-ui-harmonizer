@@ -97,8 +97,19 @@ function codeTokens(family: string): Record<string, string> {
   }
 }
 
-/** Inline properties this plugin owns right now, for exact removal. */
-let appliedFontProps: Array<{ el: HTMLElement, name: string }> = []
+/** Only roll back a property while the value we wrote still owns it. */
+let appliedFontProps: Array<{
+  el: HTMLElement, name: string, previous: string, priority: string, value: string,
+}> = []
+let appliedFont: Pick<EnhancerState, 'fontId' | 'fontScope'> | undefined
+
+function setFontToken(el: HTMLElement, name: string, text: string): void {
+  const previous = el.style.getPropertyValue(name)
+  const priority = el.style.getPropertyPriority(name)
+  if (previous === text) return
+  el.style.setProperty(name, text)
+  appliedFontProps.push({ el, name, previous, priority, value: el.style.getPropertyValue(name) })
+}
 
 /**
  * Family channels the whole-UI scope owns, in write order.
@@ -117,10 +128,15 @@ function uiFamilyTokens(mono: boolean): string[] {
   return mono ? [...text, '--dsh-font-family-code', '--ds-font-family-code'] : text
 }
 
-/** Remove every inline font property the plugin wrote. */
+/** Respect pre-existing inline theme overrides and changes made while enabled. */
 export function clearFontProps(): void {
-  for (const { el, name } of appliedFontProps) el.style.removeProperty(name)
+  for (const { el, name, previous, priority, value } of appliedFontProps) {
+    if (el.style.getPropertyValue(name) !== value || el.style.getPropertyPriority(name)) continue
+    if (previous) el.style.setProperty(name, previous, priority)
+    else el.style.removeProperty(name)
+  }
   appliedFontProps = []
+  appliedFont = undefined
 }
 
 /**
@@ -128,22 +144,19 @@ export function clearFontProps(): void {
  * @param state - current enhancer state.
  */
 export function applyFont(state: EnhancerState): void {
+  if (appliedFont?.fontId === state.fontId && appliedFont.fontScope === state.fontScope &&
+      appliedFontProps[0]?.el === document.body) return
   clearFontProps()
   const preset = presetStack(state.fontId)
   if (preset === null) return
   const body = document.body
   if (body === null) return
+  appliedFont = { fontId: state.fontId, fontScope: state.fontScope }
   // Whole-UI scope: `<body>`, not `<html>` — see the module header for the
   // measurement that forced this.
   if (state.fontScope === 'ui') {
-    for (const name of uiFamilyTokens(preset.mono)) {
-      body.style.setProperty(name, preset.stack)
-      appliedFontProps.push({ el: body, name })
-    }
+    for (const name of uiFamilyTokens(preset.mono)) setFontToken(body, name, preset.stack)
   }
   const tokens = { ...proseTokens(preset.stack), ...(preset.mono ? codeTokens(preset.stack) : {}) }
-  for (const [name, value] of Object.entries(tokens)) {
-    body.style.setProperty(name, value)
-    appliedFontProps.push({ el: body, name })
-  }
+  for (const [name, value] of Object.entries(tokens)) setFontToken(body, name, value)
 }

@@ -13,6 +13,7 @@
  *   2. <html lang="…"> attribute (synced by the product when the setting changes)
  *   3. navigator.language (fallback for SSR / private mode)
  */
+export declare function isZh(): boolean;
 export declare function getGeneralTitle(): string;
 export declare function getGeneralDesc(): string;
 export declare function getRowWidthTitle(): string;
@@ -28,7 +29,7 @@ export declare function getScopeContentLabel(): string;
 export declare function getScopeUiLabel(): string;
 /** Suffix on a preset the machine does not have installed. */
 export declare function getFontMissingLabel(): string;
-/** Right-panel toggle: snap the frame track, glide the content on the compositor. */
+/** Coordinate the sidebar, transcript and composer on supported renderers. */
 export declare function getRowPanelGlideTitle(): string;
 export declare function getRowPanelGlideDesc(): string;
 export declare function getFontLabel(id: string): string;

@@ -1,63 +1,29 @@
 /**
- * Harness UI Harmonizer — browser half entry (assembly root).
- *
- * Three slots are registered (all through `ctx.slots.inject`, so each one is
- * unregistered with the fiber):
- *
- *   1. `settings.general.item` id `ui-enhancer-header`, order -100 — GeneralHeader
- *   2. `settings.general.item` id `ui-enhancer`,        order  30 — SettingsGeneralRow
- *   3. `settings.section`      id `ui-harmony`,         order  40 — DoctorView
- *
- * One shared EnhancerState lives in the apply closure; the two settings rows
- * receive it plus an onApply callback that mutates it and pushes CSS.
- *
- * FOURTEEN effects are installed, in this order — the order is a LAYOUT CONTRACT,
- * not a detail: the mounters below assume the earlier ones already published
- * their CSS variables and declared their surfaces, and the two DOM moves run
- * before the header reconciler so it sees the final header row.
- *
- *   1. turn navigator room   — publish the free width beside the transcript
- *   2. harmony contract      — create the runtime, publish the negotiation variables
- *   3. surface declarations  — declare our own surfaces to that runtime
- *   4. css lifecycle         — applyState + disposeDynamicStyle (the state push)
- *   5. session tabs          — move the 对话/轨迹 tabs into the title cluster
- *   6. bottom toggle         — move the workbench toggle to the cluster's end
- *   7. settings page headers — mark/inject the page heading + description
- *   8. row popup width       — pin a portalled menu to its launcher row
- *   9. stylesheet keeper     — restore a hand-injected sheet the loader stole
- *  10. frame track animation — keep the column-track transition, minus resize
- *  11. instant track         — the right-panel toggle's motion: snap the track and
- *                             cover the content when nothing reserves the
- *                             conversation's right strip, or run every reservation
- *                             on the product's own 300ms when something does
- *                             (after 10: it wraps our tween)
- *  12. header badge fit      — retire header badges as the row narrows (after 11,
- *                             and after the two DOM moves: it measures that row)
- *  13. native-title tooltips — replace the OS tooltip with the product's bubble
- *  14. third-party text      — normalize foreign provider strings (text only)
- *
- * The three slots are registered AFTER those effects, so the surfaces they render
- * always find the styles and root classes already in place. The fiber's effect
- * disposers remove every dynamic style tag, root property, class, listener and
- * DOM move this plugin made.
+ * Browser entry. Install the harmony service, publish the initial preferences,
+ * then attach reversible layout, settings and motion adapters. Keep groups
+ * usable on earlier Harness versions that only declare settings.general.item.
  */
-
+export type {
+  HarmonyService, HarmonySurface, HarmonySurfaceRole, RailBudget, RailPlacement, RailSide,
+} from './core/harmony/contract.ts'
 import * as React from 'react'
+import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Stylesheets: ONE entry, imported in the order the layers must cascade in.
 // The former single `enhancer.module.css` is split by target (harness /
 // plugins/<package> / self) — see styles/index.ts for the order contract.
 import './styles/index.ts'
 import { GeneralHeader } from './self/settings/general-header.tsx'
-import { SettingsGeneralRow } from './self/settings/general-rows.tsx'
-import { adoptSharedWidth } from './harness/chat-width.ts'
+import { SettingsGeneralRow, type GeneralGroup } from './self/settings/general-rows.tsx'
+import { adoptSharedWidth, writeChatWidth } from './harness/chat-width.ts'
 import { applyState, disposeDynamicStyle } from './core/apply.ts'
 import { loadState } from './core/state-store.ts'
 import type { EnhancerState } from './core/state-model.ts'
 import { FONT_PRESETS } from './self/font-presets.ts'
 import { mountTitleTooltips } from './harness/chrome/title-tooltip.ts'
-import { mountTextAdapters } from './core/text-adapters.ts'
-import { COMMANDCODE_TEXT_ADAPTERS } from './plugins/commandcode-provider/adapters.ts'
+import { createCompatibility, mountAdapterPolicy, ownerId } from './core/harmony/compatibility.ts'
+import { mountPluginParts } from './harness/settings-header/plugin-parts.ts'
+import { mountPluginSurfaces } from './harness/plugin-surfaces.ts'
 import { getDoctorSectionLabel } from './core/i18n.ts'
 import { createHarmonyRuntime } from './core/harmony/runtime.ts'
 import { DoctorView } from './self/doctor/view.tsx'
@@ -65,9 +31,12 @@ import { mountSettingsPageHeaders } from './harness/settings-header/reconciler.t
 import { mountMenuAnchorWidth } from './harness/chrome/menu-anchor.ts'
 import { mountStyleKeeper } from './harness/chrome/style-keeper.ts'
 import { mountFrameTrackTransition } from './harness/chrome/frame-track.ts'
-import { mountInstantTrack } from './harness/chrome/instant-track.ts'
+import { mountInstantTrack, PANEL_GLIDE_CLASS } from './harness/chrome/instant-track.ts'
+import { mountSurfaceMotion } from './harness/chrome/surface-motion.ts'
+import { mountHistory } from './harness/chrome/history.ts'
 import { mountHeaderFit } from './harness/header-fit.ts'
 import { mountTurnNavigatorRoom } from './harness/turn-navigator-room.ts'
+import { mountRailSpace } from './harness/rail-space.ts'
 
 /**
  * Plugin id stamped on every style tag we own, and the label on every
@@ -78,6 +47,19 @@ import { mountTurnNavigatorRoom } from './harness/turn-navigator-room.ts'
  * because of it. `dsh-ui-harmonizer` is the package name and the loader's id.
  */
 const PLUGIN_ID = 'dsh-ui-harmonizer'
+const SESSION_HEADER = '[data-slot="conversation.session.header"]'
+
+/** Streaming chat and widget updates must not rescan the document for tabs. */
+function headerChanged(changes: MutationRecord[]): boolean {
+  for (const change of changes) {
+    if (change.target instanceof Element && change.target.closest(SESSION_HEADER)) return true
+    for (const node of change.addedNodes) {
+      if (node instanceof Element && (node.matches(SESSION_HEADER) ||
+          (node.childElementCount && node.querySelector(SESSION_HEADER)))) return true
+    }
+  }
+  return false
+}
 
 /** Required services: the slot registry (React is a platform module). */
 export const inject = ['slots']
@@ -88,7 +70,8 @@ export const inject = ['slots']
  */
 export function apply(ctx: ClientContext): void {
   const state: EnhancerState = loadState()
-  applyState(state)
+  const compatibility = createCompatibility(ctx.slots as Parameters<typeof createCompatibility>[0])
+  ctx.effect(() => mountAdapterPolicy(compatibility), `${PLUGIN_ID}: stylesheet preferences`)
 
   // Turn navigator room (turn-navigator-room.ts). The product hides 轮次导航 with
   // a container query on the navigator's own slot, whose inline size is the
@@ -107,6 +90,7 @@ export function apply(ctx: ClientContext): void {
     (name, value) => ctx.reflect.provide(name, value),
   )
   ctx.effect(() => () => harmony.dispose(), `${PLUGIN_ID}: harmony contract`)
+  ctx.effect(() => mountRailSpace(harmony, compatibility), `${PLUGIN_ID}: conversation margins`)
 
   // Declare our own surface so the Doctor's inventory is not empty and any
   // co-tenant can avoid it by reading the contract rather than our CSS.
@@ -168,32 +152,38 @@ export function apply(ctx: ClientContext): void {
   // (its whole subtree is React's to discard), and stay idempotent — the guard
   // below means a node already back home is never moved a second time.
   ctx.effect(() => {
-    let origin: { parent: Node, nextSibling: Node | null } | null = null
+    let origin: { parent: Node, nextSibling: Node | null, element: Element } | null = null
     const relocateTabs = (): void => {
-      const titleCluster = document.querySelector('[class$="_titleCluster"]')
-      const actions = titleCluster?.querySelector('[class$="_headerActions"]')
-      const tabs = document.querySelector('[data-slot="conversation.session.header"] [class$="_tabs"]')
-      if (!titleCluster || !tabs) return
-      if (tabs.parentElement === titleCluster) return
-      if (origin === null) origin = { parent: tabs.parentNode as Node, nextSibling: tabs.nextSibling }
-      const ref = actions !== undefined && actions !== null ? actions.nextSibling : null
-      titleCluster.insertBefore(tabs, ref)
+      const header = document.querySelector(SESSION_HEADER)
+      // Replacement headers own their layout. Require the host row, title,
+      // utility and view seats together before moving a React-owned tab strip.
+      const row = header?.querySelector(':scope > [class$="_titleRow"]')
+      const titleCluster = row?.querySelector(':scope > [class$="_titleCluster"]')
+      const actions = titleCluster?.querySelector(':scope > [class$="_headerActions"]')
+      const tabs = header?.querySelector(':scope > [class$="_tabs"]')
+      if (!header || !titleCluster || !tabs || !actions || header.matches('[data-plugin]:not([data-plugin^="@deepseek-ai/"])') ||
+          !titleCluster.querySelector(':scope > [class$="_crumbs"]') ||
+          !row?.querySelector(':scope > [class$="_headerUtilities"]') ||
+          !tabs.querySelector('[data-conversation-tabs][role="tablist"]')) return
+      if (origin?.element !== tabs) origin = { parent: tabs.parentNode as Node, nextSibling: tabs.nextSibling, element: tabs }
+      tabs.setAttribute('data-enhc-relocated', '')
+      titleCluster.insertBefore(tabs, actions.nextSibling)
     }
     relocateTabs()
-    const observer = new MutationObserver(relocateTabs)
+    const observer = new MutationObserver(records => { if (headerChanged(records)) relocateTabs() })
     observer.observe(document.body, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
-      const tabs = document.querySelector('[data-slot="conversation.session.header"] [class$="_tabs"]')
+      const tabs = origin?.element
+      tabs?.removeAttribute('data-enhc-relocated')
       // `isConnected` on the recorded parent is the "the original seat still
       // exists" test; a detached parent would make the restore a move into a
       // garbage subtree. `tabs.parentElement === titleCluster` keeps this
       // idempotent: already home ⇒ nothing to do.
-      if (tabs === null || origin === null) return
+      if (!tabs?.isConnected || origin === null) return
       if (!(origin.parent as Element).isConnected) return
-      const cluster = document.querySelector('[class$="_titleCluster"]')
-      if (tabs.parentElement !== cluster) return
-      const ref = origin.nextSibling !== null && origin.parent.contains(origin.nextSibling) ? origin.nextSibling : null
+      if (!tabs.parentElement?.matches('[class$="_titleCluster"]')) return
+      const ref = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null
       origin.parent.insertBefore(tabs, ref)
     }
   }, `${PLUGIN_ID}: session tabs relocation`)
@@ -213,34 +203,43 @@ export function apply(ctx: ClientContext): void {
   // records the wrapper's original (parent, nextSibling) and the disposer puts
   // it back; a detached original parent makes the restore a no-op, and the
   // "already the last child" guard keeps a repeated move / dispose idempotent.
-  ctx.effect(() => {
-    let origin: { parent: Node, nextSibling: Node | null } | null = null
+  const mountBottomToggle = (): (() => void) => {
+    let origin: { parent: Node, nextSibling: Node | null, element: HTMLElement } | null = null
     const placeBottomToggle = (): void => {
-      const button = document.querySelector('[data-dsh-bottom-toggle]')
+      const button = document.querySelector(SESSION_HEADER + ' [data-dsh-bottom-toggle]')
       const holder = button === null ? null : button.parentElement
       const cluster = holder === null ? null : holder.parentElement
       if (holder === null || cluster === null) return
       if (!cluster.className.includes('_titleCluster')) return
       if (cluster.lastElementChild === holder) return
-      if (origin === null) origin = { parent: holder.parentNode as Node, nextSibling: holder.nextSibling }
+      if (origin?.element !== holder) origin = { parent: holder.parentNode as Node, nextSibling: holder.nextSibling, element: holder }
       cluster.appendChild(holder)
     }
     placeBottomToggle()
-    const observer = new MutationObserver(placeBottomToggle)
+    const observer = new MutationObserver(records => { if (headerChanged(records)) placeBottomToggle() })
     observer.observe(document.body, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
-      const button = document.querySelector('[data-dsh-bottom-toggle]')
-      const holder = button === null ? null : button.parentElement
-      if (holder === null || origin === null) return
+      const holder = origin?.element
+      if (!holder?.isConnected || origin === null) return
       if (!(origin.parent as Element).isConnected) return
       // Only a wrapper this instance actually parked (i.e. still inside the
       // title cluster) is ours to return; one the product re-seated itself is
       // left alone.
       if (!holder.parentElement?.className.includes('_titleCluster')) return
-      const ref = origin.nextSibling !== null && origin.parent.contains(origin.nextSibling) ? origin.nextSibling : null
+      const ref = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null
       origin.parent.insertBefore(holder, ref)
     }
+  }
+  ctx.effect(() => {
+    let stop: (() => void) | undefined
+    const reconcile = (): void => {
+      if (compatibility.effective('dsh-better-sidebar') !== 'native') stop ??= mountBottomToggle()
+      else { stop?.(); stop = undefined }
+    }
+    reconcile()
+    const unsubscribe = compatibility.subscribe(reconcile)
+    return () => { unsubscribe(); stop?.() }
   }, `${PLUGIN_ID}: bottom-panel toggle placement`)
 
   // Settings page headers — ONE architecture for every page (settings-page.ts).
@@ -256,6 +255,8 @@ export function apply(ctx: ClientContext): void {
   // additive DOM: nothing is moved or re-parented, and a page that already
   // conforms is left untouched.
   ctx.effect(() => mountSettingsPageHeaders(), `${PLUGIN_ID}: settings page headers`)
+  ctx.effect(() => mountPluginParts(compatibility), `${PLUGIN_ID}: plugin appearance`)
+  ctx.effect(() => mountPluginSurfaces(compatibility), `${PLUGIN_ID}: plugin surfaces`)
 
   // Row popups match their row's width (menu-anchor.ts). The product's portalled
   // Menu is content-driven (218–360px) while the sidebar rows it hangs from are
@@ -269,7 +270,7 @@ export function apply(ctx: ClientContext): void {
   // stylesheet once (dsh-notification's `#dsh-notification-style`) loses it for
   // the rest of the session. Restore vanished stylesheets after a grace period;
   // an owner that legitimately hot-reloaded re-injects first and we stand down.
-  ctx.effect(() => mountStyleKeeper(), `${PLUGIN_ID}: third-party stylesheet keeper`)
+  ctx.effect(() => mountStyleKeeper(compatibility), `${PLUGIN_ID}: third-party stylesheet keeper`)
 
   // The AppFrame column-track animation gate (frame-track.ts). DSH 0.2.0 gates
   // the frame's `grid-template-columns` transition behind `[data-animating]`,
@@ -282,21 +283,32 @@ export function apply(ctx: ClientContext): void {
   // the product implements in JS rather than CSS — a window resize.
   ctx.effect(() => mountFrameTrackTransition(), `${PLUGIN_ID}: frame track animation`)
 
-  // Right-panel toggles need the OPPOSITE treatment from the rest of the
-  // frame. The track transition above is right for the left panel, whose track
-  // change costs one relayout; a right-panel toggle rewrites the same LAYOUT
-  // property while the center track travels 1427px -> 659px, so every frame of
-  // the 300ms ease re-lays out the whole frame (the product's own
-  // ResizeObserver wakes 27 times against 10, and the main thread spends the
-  // window in UpdateLayoutTree). This mounter collapses that tween to a single
-  // frame on a right-panel click — capture phase, so the class is in place
-  // before the product writes the new track — and re-adds the motion as a
-  // `transform` cover on the transcript column plus a `left` cover on the
-  // composer capsule, both of which glide without re-laying out. Registered
-  // after the track mounter because it tunes the tween that one installs; the
-  // `enhc-panel-glide` root class applyState writes is what arms it, so with
-  // the Settings switch off this effect is inert.
-  ctx.effect(() => mountInstantTrack(), `${PLUGIN_ID}: instant track + panel glide`)
+  // Only the legacy frame needs the instant-track fallback. In the current
+  // renderer the host owns grid timing. The conversation and its margins
+  // follow the same physical width in rail-space.ts and panel-inset.ts.
+  ctx.effect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let stop: (() => void) | undefined
+    const sync = (): void => {
+      stop?.()
+      stop = undefined
+      document.documentElement.classList.toggle(PANEL_GLIDE_CLASS, state.panelGlide && !reduced.matches)
+      if (!reduced.matches) stop = mountInstantTrack()
+    }
+    sync()
+    reduced.addEventListener('change', sync)
+    return () => { reduced.removeEventListener('change', sync); stop?.() }
+  }, `${PLUGIN_ID}: instant track + panel glide`)
+  ctx.effect(() => mountSurfaceMotion(compatibility), `${PLUGIN_ID}: shared surface motion`)
+  let stopHistory: (() => void) | undefined
+  const syncHistory = (): void => {
+    if (state.deferHistory) stopHistory ??= mountHistory()
+    else { stopHistory?.(); stopHistory = undefined }
+  }
+  ctx.effect(() => {
+    syncHistory()
+    return () => { stopHistory?.(); stopHistory = undefined }
+  }, `${PLUGIN_ID}: offscreen history`)
 
   // Header badge fit (header-fit.ts). The stylesheet makes the tab strip
   // unshrinkable, which moves the whole cost of a narrowing header onto the
@@ -314,23 +326,21 @@ export function apply(ctx: ClientContext): void {
   // same text in a bubble replicating the primitive's geometry + tokens.
   // One effect owns listeners/timers/bubble/style; the disposer restores any
   // lifted title so stopping the plugin leaves zero residue.
-  ctx.effect(() => mountTitleTooltips(), `${PLUGIN_ID}: unified native-title tooltips`)
+  ctx.effect(() => mountTitleTooltips(anchor => {
+    if (anchor.closest('[data-enhc-native]')) return false
+    const id = ownerId(anchor.closest('[data-slot-item][data-plugin]')?.getAttribute('data-plugin'))
+    return !id || compatibility.effective(id) !== 'native'
+  }), `${PLUGIN_ID}: unified native-title tooltips`)
 
-  // Third-party text adapters: the shell prints a provider's own strings verbatim, so
-  // a plugin that brands its models (`… (CC)`) or lower-cases an option level (`high`)
-  // changes the interface's voice from outside the product. The adapter list names the
-  // package it normalizes and touches TEXT ONLY — see src/client/adapters.ts for the
-  // rules of the road (shell hooks, not hashed classes; reversible on dispose).
-  ctx.effect(() => mountTextAdapters(COMMANDCODE_TEXT_ADAPTERS), `${PLUGIN_ID}: third-party text adapters`)
+  // Model names and effort labels, including any provider suffix, belong to
+  // the provider. Do not rewrite visible text, title or accessible names.
 
   const patch = (next: Partial<EnhancerState>): void => {
-    // The chat width is shared with the product's own drag handles. When this
-    // patch is NOT the width row, adopt whatever the handles last persisted
-    // first — otherwise changing the font would re-publish the stale width the
-    // plugin still holds and silently undo the user's drag.
     if (next.width === undefined) adoptSharedWidth(state)
+    else writeChatWidth(next.width)
     Object.assign(state, next)
     applyState(state)
+    if (next.deferHistory !== undefined) syncHistory()
   }
   const surfaceProps = {
     state,
@@ -342,18 +352,54 @@ export function apply(ctx: ClientContext): void {
     { name: 'settings.general.item', id: 'ui-enhancer-header', order: -100 },
     GeneralHeader,
   ))
+  // Keep fonts next to the host font-size control. The other rows use the
+  // host's Display and Interaction groups when actually declared. Watch for
+  // late registration and unload so the fallback never duplicates a setting.
+  const activeGroups = new Set<GeneralGroup>()
+  const listeners = new Set<() => void>()
+  const listen = (fn: () => void): (() => void) => {
+    listeners.add(fn)
+    return () => { listeners.delete(fn) }
+  }
+  const grouped = ['display','interaction'] as const
+  const snapshot = (): string => grouped.filter(key => activeGroups.has(key)).join(',')
+  for (const key of grouped) {
+    const name = 'settings.general.group.' + key + '.item'
+    ctx.slots.inject(name, () => {
+      const dispose = ctx.slots.register({ name, id: 'ui-enhancer-' + key, order: key === 'display' ? 45 : 30 },
+        () => React.createElement(SettingsGeneralRow, { ...surfaceProps, groups: [key] }))
+      activeGroups.add(key)
+      for (const fn of listeners) fn()
+      return () => {
+        if (typeof dispose === 'function') dispose()
+        activeGroups.delete(key)
+        for (const fn of listeners) fn()
+      }
+    })
+  }
   ctx.slots.inject('settings.general.item', () => ctx.slots.register(
     { name: 'settings.general.item', id: 'ui-enhancer', order: 30 },
-    () => React.createElement(SettingsGeneralRow, surfaceProps),
+    function GeneralSettings() {
+      React.useSyncExternalStore(listen, snapshot)
+      return React.createElement(SettingsGeneralRow, { ...surfaceProps,
+        groups: ['general', ...grouped.filter(key => !activeGroups.has(key))] })
+    },
   ))
 
-  // Harmony Doctor page: a local, read-only compatibility audit. It renders in
-  // the settings content column like any other page and exports Markdown.
+  // Compatibility preferences and the local diagnostics report share a page.
   // `label` is a THUNK (the slot contract reads it at render time), so switching
   // Settings → Language re-reads the nav entry; passing the string froze it at
   // the language that happened to be active when the plugin loaded.
   ctx.slots.inject('settings.section', () => ctx.slots.register(
     { name: 'settings.section', id: 'ui-harmony', order: 40, label: () => getDoctorSectionLabel() },
-    () => React.createElement(DoctorView, { service: harmony.service }),
+    () => React.createElement(DoctorView, { service: harmony.service, compatibility }),
   ))
+  // This is a separate, optional extension point in 0.3. Older renderers
+  // supply their own navigation icon and never need an extra page decoration.
+  const sliders = (Primitives as unknown as { IconSlidersTwoOutlineMedium?: React.ElementType }).IconSlidersTwoOutlineMedium
+  if (sliders) {
+    ctx.slots.inject('settings.section.icon', () => ctx.slots.register(
+      { name: 'settings.section.icon', id: 'ui-harmony', order: 40 }, () => React.createElement(sliders, { size: 16 }),
+    ))
+  }
 }

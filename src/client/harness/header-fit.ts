@@ -67,7 +67,7 @@
  */
 
 /** The header row whose width decides how many badges fit. */
-const ROW_SELECTOR = "[class$='_titleRow']"
+const ROW_SELECTOR = "[data-slot='conversation.session.header']:is(:not([data-plugin]),[data-plugin^='@deepseek-ai/']) > [class$='_titleRow']"
 
 /** The session title — the box the badges have to leave room for. */
 const CRUMBS_SELECTOR = "[class$='_titleCluster'] > [class$='_crumbs']"
@@ -231,8 +231,8 @@ export function mountHeaderFit(): () => void {
    */
   const sync = (): void => {
     const nextRow = document.querySelector<HTMLElement>(ROW_SELECTOR)
-    const nextSeat = document.querySelector<HTMLElement>(SEAT_SELECTOR)
-    const nextCrumbs = document.querySelector<HTMLElement>(CRUMBS_SELECTOR)
+    const nextCrumbs = nextRow?.querySelector<HTMLElement>(CRUMBS_SELECTOR) ?? null
+    const nextSeat = nextCrumbs?.parentElement?.querySelector<HTMLElement>(SEAT_SELECTOR) ?? null
     if (nextRow === row && nextSeat === seat && nextCrumbs === crumbs) return
     row = nextRow
     seat = nextSeat

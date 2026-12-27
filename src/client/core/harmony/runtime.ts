@@ -5,10 +5,12 @@
 
 import { CONTRACT_VERSION, VARS, type HarmonyService, type HarmonySurface } from './contract.ts'
 import { detectGlass } from './material.ts'
+import { allocate, emptySpace, type Space } from './rail.ts'
 
 /** Live contract instance; one per plugin fiber. */
 export interface HarmonyRuntime {
   service: HarmonyService
+  setSpace: (left: Space, right: Space) => void
   /** Push the material state into the published variables. */
   refreshMaterial: () => void
   dispose: () => void
@@ -27,22 +29,43 @@ export function createHarmonyRuntime(
   provide: (name: string, value: unknown) => () => void,
   onThemeChange?: (listener: () => void) => (() => void),
 ): HarmonyRuntime {
-  const surfaces = new Map<string, HarmonySurface>()
+  const surfaces = new Map<string, { surface: HarmonySurface }>()
   const listeners = new Set<() => void>()
+  let active = true
   let glass = detectGlass()
-
-  const notify = (): void => { for (const listener of listeners) listener() }
+  const space = { left: emptySpace(), right: emptySpace() }
+  let layout = { left: allocate(space.left, [], 'left'), right: allocate(space.right, [], 'right') }
+  const notify = (): void => {
+    const list = [...surfaces.values()].map(record => record.surface)
+    layout = { left: allocate(space.left, list, 'left'), right: allocate(space.right, list, 'right') }
+    for (const listener of [...listeners]) {
+      try { listener() } catch (error) { console.warn('[dsh-ui-harmonizer] surface listener failed', error) }
+    }
+  }
 
   const service: HarmonyService = {
     version: CONTRACT_VERSION,
     registerSurface: (surface) => {
-      surfaces.set(surface.id, surface)
+      if (!active || !surface || typeof surface.id !== 'string' || !surface.id.trim()) return () => {}
+      const record = { surface: { ...surface } }
+      const id = surface.id
+      surfaces.set(id, record)
       notify()
-      return () => { surfaces.delete(surface.id); notify() }
+      return () => {
+        // A delayed cleanup after hot replacement must not remove its successor.
+        if (surfaces.get(id) !== record) return
+        surfaces.delete(id)
+        notify()
+      }
     },
-    surfaces: () => [...surfaces.values()],
+    surfaces: () => [...surfaces.values()].map(record => ({ ...record.surface })),
+    railBudget: (side = 'right') => ({ ...layout[side].budget }),
+    railSlots: (side = 'right') => layout[side].slots.map(slot => ({ ...slot })),
+    effectiveWidth: id => layout.left.slots.find(s => s.id === id)?.width ??
+      layout.right.slots.find(s => s.id === id)?.width ?? 0,
     glassAware: () => glass,
     onChange: (listener) => {
+      if (!active) return () => {}
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
@@ -52,6 +75,7 @@ export function createHarmonyRuntime(
   root.style.setProperty(VARS.contract, CONTRACT_VERSION)
 
   const refreshMaterial = (): void => {
+    if (!active) return
     const next = detectGlass()
     root.style.setProperty(VARS.glassAware, next ? '1' : '0')
     // The fill every opaque surface in enhancer.module.css reads. When the
@@ -94,13 +118,26 @@ export function createHarmonyRuntime(
 
   return {
     service,
+    setSpace: (left, right) => {
+      if (!active) return
+      const same = (a: Space, b: Space): boolean => a.room === b.room && a.inset === b.inset && a.top === b.top && a.bottom === b.bottom
+      if (same(left, space.left) && same(right, space.right)) return
+      space.left = left
+      space.right = right
+      notify()
+    },
     refreshMaterial,
     dispose: () => {
+      if (!active) return
+      active = false
       disposeService()
       if (unsubscribeTheme !== undefined) unsubscribeTheme()
       themeObserver.disconnect()
       window.clearInterval(poll)
       surfaces.clear()
+      space.left = emptySpace()
+      space.right = emptySpace()
+      notify()
       listeners.clear()
       root.style.removeProperty(VARS.contract)
       root.style.removeProperty(VARS.glassAware)

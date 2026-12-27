@@ -8,6 +8,17 @@
  * of a bespoke range slider: a pill carrying the centred value, the up/down
  * arrow column revealed on hover and anchored to the pill's right edge, and the
  * unit label after the pill. */
+:global(.enhc-width-choice) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: end; }
+:global(.enhc-width-choice > button) {
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+:global(.enhc-width-choice > button:disabled) { color: var(--dsw-alias-label-secondary); cursor: default; }
 :global(.uitw-stepper-control) {
   align-items: center;
   gap: 8px;

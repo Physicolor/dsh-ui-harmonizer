@@ -1,0 +1,70 @@
+/* DSH 0.3 settings uses a 20px themed card with 16px insets and 14/22 labels. */
+.enhc-preferences { min-width: 0; color: var(--dsw-alias-label-primary); }
+.enhc-preferences h3, .enhc-audit-title {
+  font-size: 13px; line-height: 22px; font-weight: 500; margin: 24px 0 6px;
+  color: var(--dsw-alias-label-primary);
+}
+.enhc-preferences p, .enhc-audit-note {
+  color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; margin: 3px 0 0;
+}
+.enhc-preference-group, .enhc-preferences > .enhc-preference {
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-base));
+  border: .5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-xl, 20px); padding: 0 16px;
+}
+.enhc-preferences > .enhc-preference { padding-block: 16px; }
+.enhc-preference-group { margin-top: 10px; }
+.enhc-preference {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px 24px;
+  padding: 16px 0; flex-wrap: wrap;
+}
+.enhc-preference > div:first-child { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+.enhc-preference strong { font-size: 14px; line-height: 22px; font-weight: 400; }
+.enhc-preference + .enhc-preference { border-top: .5px solid var(--dsw-alias-border-l2); }
+.enhc-audit-title { margin-bottom: 0; }
+.enhc-audit-note { margin: -6px 0 0; }
+.enhc-differences { margin-top: 6px; font-size: 12px; line-height: 19px; }
+.enhc-differences summary { color: var(--dsw-alias-state-business-primary); cursor: pointer; width: fit-content; }
+.enhc-differences ul { margin: 8px 0 0; padding-left: 18px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.enhc-preference:has(.enhc-differences[open]) { align-items: flex-start; }
+
+/* Scoped to elements attributed by the runtime. Dropping a marker restores
+   the exact original cascade, including any live edits made by another plugin. */
+[data-enhc-part="title"], [data-enhc-part="injected"] {
+  font-family: var(--dsw-font-family, inherit) !important;
+  font-size: 18px !important; font-weight: 500 !important; line-height: 28px !important;
+  margin: 0 !important; color: var(--dsw-alias-label-primary) !important;
+}
+[data-enhc-part="intro"] {
+  font-size: 13px !important; line-height: 20px !important; font-weight: 400 !important;
+  color: var(--dsw-alias-label-tertiary) !important;
+  margin: 0 !important;
+}
+[data-enhc-part="label"], [data-enhc-part="description"] {
+  font-family: var(--dsw-font-family, inherit) !important;
+  font-size: 14px !important; font-weight: 400 !important; line-height: 22px !important;
+  color: var(--dsw-alias-label-primary) !important;
+}
+[data-enhc-part="description"] {
+  font-size: 12px !important; line-height: 18px !important;
+  color: var(--dsw-alias-label-tertiary) !important; margin: 0 !important;
+}
+[data-enhc-part="decoration"] { display: none !important; }
+[data-enhc-part="card"] {
+  border-radius: var(--dsw-radius-xl, 20px) !important;
+  padding-inline: 16px !important;
+  background-color: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-base)) !important;
+  border-color: var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)) !important;
+}
+[data-enhc-part="row"] {
+  padding-block: 16px !important;
+  column-gap: 8px !important;
+}
+[data-enhc-part="action"] {
+  border-radius: var(--dsw-radius-md, 12px) !important;
+  font-family: var(--dsw-font-family, inherit) !important;
+  font-size: 13px !important; line-height: 20px !important;
+}
+[data-enhc-part="icon"] { color: inherit !important; }
+[data-enhc-part="icon"] [fill]:not([fill="none"]):not([fill^="url("]) { fill: currentColor !important; }
+[data-enhc-part="icon"] [stroke]:not([stroke="none"]):not([stroke^="url("]) { stroke: currentColor !important; }

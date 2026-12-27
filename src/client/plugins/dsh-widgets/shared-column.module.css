@@ -1,0 +1,51 @@
+/* In 1.9.x a visible file sidebar pins --dsx-rail-right to the window
+ * edge, even with enough room in the centre track. Shadow that variable
+ * on the participating layers only. The native drawer stays mounted.
+ * The fallback is the plugin's complete original swallow behavior. */
+:global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-stats-rail),
+:global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-magnify-layer),
+:global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-stats-addpanel) {
+  --dsx-rail-right: var(--enhc-rail-panel-inset);
+}
+/* A narrow sidebar may leave an existing extra translate on the static rail. */
+:global(html[data-enhc-rail-shared] .dsx-stats-drawer:not([data-yielded]) .dsx-stats-rail) {
+  transform: none !important;
+}
+/* Widgets normally reveals its setup tile from the magnifier. That portal
+ * deliberately sleeps when a file panel exists. When the static deck fits,
+ * expose its own real button on hover and on keyboard entry instead. */
+:global(html[data-enhc-rail-shared] .dsx-stats-drawer:not([data-yielded],[data-retired],[data-no-room],[inert]) .dsx-stats-rail:is(:hover,:focus-within) .dsx-stats-add:not(.dsx-slot-cut)) {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+@supports (right: anchor(--dsx-center right)) {
+  :global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-stats-rail),
+  :global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-magnify-layer),
+  :global(html[data-enhc-rail-shared] body.dsx-stats-active .dsx-stats-addpanel) {
+    --dsx-rail-right: anchor(--dsx-center right, var(--enhc-rail-panel-inset));
+  }
+}
+
+/* The summary remains pinned while the panel temporarily covers the stack.
+ * Do not let a reduced, hidden one-column deck keep nudging the transcript.
+ * The host's own margin calculation still controls its docking probe. */
+:global(html body.dsx-stats-active [data-conversation-content][data-conversation-variant="main"][data-dsx-has-probe][data-enhc-stack-covered]) {
+  --dsx-chat-claim: var(--dsh-chat-end-inset-resolved, 0px) !important;
+}
+
+/* Keep the reservation inside the remaining room on the SAME layout pass as
+ * the frame. A separate padding transition trails the panel and can consume
+ * another 310px after it has arrived. The 74px clearance is the deck's own
+ * safety allowance, including scroll gutter and composer edges. */
+:global(html.enhc-panel-glide body.dsx-stats-active [data-conversation-scroll][data-enhc-summary-track="widgets"]) {
+  padding-inline-end: var(--enhc-summary-inset) !important;
+  transition-property: none !important;
+}
+:global(html.enhc-panel-glide body.dsx-stats-active [class$="_frame"]:is([data-animating],[data-dragging]) [data-conversation-content][data-conversation-variant="main"] [data-conversation-scroll]:not([data-enhc-summary-track])) {
+  transition-property: none !important;
+  padding-inline-end: clamp(0px, calc(100% - var(--dsh-chat-content-width) - 74px), var(--enhc-rail-rest-width, var(--dsx-chat-claim, 0px))) !important;
+}
+:global(html.enhc-panel-glide body.dsx-stats-active [class$="_frame"]:is([data-animating],[data-dragging]) [data-conversation-content][data-conversation-variant="main"] [data-width-handle]) {
+  transition-property: none !important;
+}

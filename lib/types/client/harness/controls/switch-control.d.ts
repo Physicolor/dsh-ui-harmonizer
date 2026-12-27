@@ -28,7 +28,8 @@ import * as React from 'react';
  * @param props.onChange - called with the flipped value.
  * @returns the switch element.
  */
-export declare function SwitchControl({ checked, onChange }: {
+export declare function SwitchControl({ checked, onChange, ariaLabel }: {
     checked: boolean;
+    ariaLabel: string;
     onChange: (value: boolean) => void;
 }): React.ReactElement;

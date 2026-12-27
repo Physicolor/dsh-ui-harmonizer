@@ -1,0 +1,23 @@
+/* Selection stays on the host's focused button. Only its background moves. */
+[role="dialog"] nav button[data-enhc-selection] {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+}
+[role="dialog"] nav button[data-enhc-selection]::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--dsw-specific-sidebar-nav-item-active, var(--dsw-alias-interactive-bg-hover));
+}
+[data-enhc-exit], [data-enhc-exit] * {
+  pointer-events: none !important;
+  user-select: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-enhc-exit] { display: none !important; }
+}

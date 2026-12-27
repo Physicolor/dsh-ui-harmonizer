@@ -31,7 +31,7 @@ function detectLocale(): string {
   }
 }
 
-function isZh(): boolean {
+export function isZh(): boolean {
   return detectLocale().startsWith('zh')
 }
 
@@ -48,22 +48,22 @@ export function getGeneralDesc(): string {
 }
 
 /* ------------------------------------------------------------------ */
-/*  SettingsGeneralRow — the five setting rows                         */
+/*  SettingsGeneralRow — General, Display and Interaction              */
 /* ------------------------------------------------------------------ */
 export function getRowWidthTitle(): string {
   return isZh() ? '对话内容宽度' : 'Chat Content Width'
 }
 export function getRowWidthDesc(): string {
   return isZh()
-    ? '对话内容宽度，与对话区两侧的拖拽条共用同一个记忆值'
-    : 'Chat content width — shares one stored value with the drag handles beside the transcript'
+    ? '与两侧拖拽条同步。窗口变窄时临时缩小，恢复空间后回到你选的宽度。'
+    : 'Synced with the drag handles. Narrow windows reduce the width temporarily.'
 }
 
 export function getRowSidebarSizeTitle(): string {
-  return isZh() ? '工作区字号' : 'Workspace Font Size'
+  return isZh() ? '工作区字号' : 'Workspace font size'
 }
 export function getRowSidebarSizeDesc(): string {
-  return isZh() ? '左侧工作区列表、按钮与图标的整体大小' : 'Overall size of the left workspace list, buttons and icons'
+  return isZh() ? '调整左栏工作区列表的文字、按钮和图标大小。' : 'Resize text, buttons and icons in the workspace list.'
 }
 
 export function getRowFontTitle(): string {
@@ -71,18 +71,18 @@ export function getRowFontTitle(): string {
 }
 export function getRowFontDesc(): string {
   return isZh()
-    ? '对话正文与代码块使用的字体栈；未安装的字体会标记出来'
-    : 'Font stack for chat prose and code blocks; missing families are flagged'
+    ? '选择对话字体。等宽字体也会用于代码块。'
+    : 'Choose a chat font. Monospace fonts also apply to code blocks.'
 }
 
 /** Second half of the font row: which surfaces the stack applies to. */
 export function getScopeTitle(): string {
-  return isZh() ? '字体作用范围' : 'Font Scope'
+  return isZh() ? '字体作用范围' : 'Font scope'
 }
 export function getScopeDesc(): string {
   return isZh()
-    ? '「整个界面」会覆盖官方固定的界面字体（官方没有此项设置）'
-    : '"Whole UI" overrides the product-defined interface font (the product has no such setting)'
+    ? '选择「整个界面」后，菜单和侧栏也使用所选字体。'
+    : 'Choose Whole UI to include menus and sidebars.'
 }
 export function getScopeContentLabel(): string {
   return isZh() ? '对话正文' : 'Chat only'
@@ -95,14 +95,14 @@ export function getFontMissingLabel(): string {
   return isZh() ? '未安装' : 'not installed'
 }
 
-/** Right-panel toggle: snap the frame track, glide the content on the compositor. */
+/** Coordinate the sidebar, transcript and composer on supported renderers. */
 export function getRowPanelGlideTitle(): string {
   return isZh() ? '侧栏开合平顺' : 'Smooth Panel Toggle'
 }
 export function getRowPanelGlideDesc(): string {
   return isZh()
-    ? '右侧栏展开/收起时不再逐帧重排整个界面：轨道一步到位，正文与输入框改由合成层平移'
-    : 'Stop the right panel toggle from re-laying out the whole frame each frame: the grid track snaps and the transcript and composer glide on the compositor'
+    ? '协调右栏、对话和输入框的移动，避免开合时重复挤压正文。'
+    : 'Coordinate the sidebar, transcript and composer to avoid squeezing the content twice.'
 }
 
 /* ------------------------------------------------------------------ */
@@ -111,7 +111,7 @@ export function getRowPanelGlideDesc(): string {
 export function getFontLabel(id: string): string {
   const zh = isZh()
   switch (id) {
-    case 'default': return zh ? '系统默认（HarmonyOS Sans SC）' : 'System Default (HarmonyOS Sans SC)'
+    case 'default': return zh ? '跟随 Harness' : 'Harness default'
     case 'harmony': return 'HarmonyOS Sans SC'
     case 'yahei': return zh ? '微软雅黑优先' : 'Microsoft YaHei'
     case 'noto': return 'Noto Sans SC'
@@ -129,12 +129,12 @@ export function getDoctorSectionLabel(): string {
   return isZh() ? 'UI 兼容性' : 'UI Compatibility'
 }
 export function getDoctorTitle(): string {
-  return isZh() ? 'UI 兼容性检查' : 'UI Compatibility'
+  return isZh() ? 'UI 兼容性' : 'UI Compatibility'
 }
 export function getDoctorDesc(): string {
   return isZh()
-    ? '本机只读审计：本插件有哪些 CSS 规则已经失效、哪些地方在读其他插件的私有类、哪些表面被谁占用。数据不出本机，不联网、不调用模型。'
-    : 'Local read-only audit: which of this plugin\'s CSS rules no longer match anything, where it still reads another plugin\'s private classes, and which surface is owned by whom. Nothing leaves the machine.'
+    ? '选择哪些区域跟随宿主样式。单独设置的插件优先使用自己的选项。'
+    : 'Choose which surfaces follow the host. Individual plugin choices take priority.'
 }
 export function getDoctorRunLabel(): string {
   return isZh() ? '运行检查' : 'Run check'

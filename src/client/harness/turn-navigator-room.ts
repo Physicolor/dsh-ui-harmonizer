@@ -84,6 +84,19 @@ const NEEDED_VAR = '--enhc-nav-needed'
  * calls / 88ms per open on a long conversation).
  */
 const INSTANT_ATTRIBUTE = 'data-enhc-instant'
+// 0.3 measures the left margin directly (74px on the main surface).
+// Forcing the old 56px rule here would cover the native width grip.
+const MAIN = '[data-conversation-content][data-conversation-variant="main"]'
+
+function releaseLegacyRoom(): void {
+  if (published === null) return
+  published = null
+  const root = document.documentElement
+  root.removeAttribute(ROOM_ATTRIBUTE)
+  root.style.removeProperty(FREE_VAR)
+  root.style.removeProperty(FREE_LEFT_VAR)
+  root.style.removeProperty(NEEDED_VAR)
+}
 
 /** The live conversation scroll host, or null outside a session. */
 function scrollHost(): HTMLElement | null {
@@ -142,6 +155,11 @@ let published: string | null = null
  * @returns true when this call changed what is published.
  */
 export function publishTurnNavigatorRoom(): boolean {
+  if (scrollHost()?.closest(MAIN)) {
+    const changed = published !== null
+    releaseLegacyRoom()
+    return changed
+  }
   const { right, left } = freeBesidesTranscript()
   const room = right >= NAV_MIN_FREE && left >= NAV_MIN_FREE
   const next = `${room ? '1' : ''}|${Math.round(right)}|${Math.round(left)}`
@@ -169,8 +187,9 @@ export function publishTurnNavigatorRoom(): boolean {
  */
 export function mountTurnNavigatorRoom(): () => void {
   let frame = 0
+  let modern = false
   const schedule = (): void => {
-    if (frame !== 0) return
+    if (frame !== 0 || modern) return
     frame = requestAnimationFrame(() => {
       frame = 0
       // The right-panel toggle window: the viewport and the column are being
@@ -180,6 +199,7 @@ export function mountTurnNavigatorRoom(): () => void {
       // is lost — the geometry published from inside the window would be
       // transitional anyway.
       if (document.documentElement.hasAttribute(INSTANT_ATTRIBUTE)) return
+      if (document.querySelector('[data-animating][class$="_frame"],[data-dragging][class$="_frame"]')) return
       publishTurnNavigatorRoom()
     })
   }
@@ -207,6 +227,7 @@ export function mountTurnNavigatorRoom(): () => void {
     schedule()
   })
   instant.observe(document.documentElement, { attributes: true, attributeFilter: [INSTANT_ATTRIBUTE] })
+  instant.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['data-animating','data-dragging'] })
 
   let scroll: HTMLElement | null = null
   let column: HTMLElement | null = null
@@ -216,15 +237,17 @@ export function mountTurnNavigatorRoom(): () => void {
   const bind = (): void => {
     const nextScroll = scrollHost()
     const nextColumn = contentColumn()
+    modern = !!nextScroll?.closest(MAIN)
+    if (modern) releaseLegacyRoom()
     if (nextScroll !== scroll) {
       if (scroll !== null) sizes.unobserve(scroll)
       scroll = nextScroll
-      if (scroll !== null) sizes.observe(scroll)
+      if (scroll !== null && !modern) sizes.observe(scroll)
     }
     if (nextColumn !== column) {
       if (column !== null) sizes.unobserve(column)
       column = nextColumn
-      if (column !== null) sizes.observe(column)
+      if (column !== null && !modern) sizes.observe(column)
     }
   }
 
@@ -233,6 +256,7 @@ export function mountTurnNavigatorRoom(): () => void {
   // removals can change them, so attribute and character records are dropped
   // before doing any work — a streaming conversation emits the latter constantly.
   const structure = new MutationObserver((records) => {
+    if (scroll?.isConnected && (modern || column?.isConnected)) return
     let relevant = false
     for (const record of records) {
       if (record.addedNodes.length === 0 && record.removedNodes.length === 0) continue
@@ -261,11 +285,6 @@ export function mountTurnNavigatorRoom(): () => void {
     structure.disconnect()
     window.removeEventListener('resize', schedule)
     document.documentElement.removeEventListener('transitionend', schedule)
-    published = null
-    const root = document.documentElement
-    root.removeAttribute(ROOM_ATTRIBUTE)
-    root.style.removeProperty(FREE_VAR)
-    root.style.removeProperty(FREE_LEFT_VAR)
-    root.style.removeProperty(NEEDED_VAR)
+    releaseLegacyRoom()
   }
 }

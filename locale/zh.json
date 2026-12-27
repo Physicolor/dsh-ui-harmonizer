@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DeepSeek 设计规范",
-    "description": "统一 Harness 界面语言，并为社区插件做针对性适配，附只读兼容性审计。"
+    "description": "调整字体、对话宽度与动效，按插件选择界面协调程度，检查布局和样式冲突。"
   }
 }

@@ -36,7 +36,7 @@
  * product does not clear it.
  */
 import type { EnhancerState } from '../core/state-model.ts';
-/** Remove every inline font property the plugin wrote. */
+/** Respect pre-existing inline theme overrides and changes made while enabled. */
 export declare function clearFontProps(): void;
 /**
  * Apply the chosen font stack.

@@ -2,7 +2,7 @@
  * tsdown config for dsh-ui-harmonizer.
  *
  * Two artifacts:
- * - lib/index.js — the host (node) half: a no-op apply the loader mounts.
+ * - lib/index.js — optional Design Resources catalog for the host.
  * - lib/client.js — the browser bundle in the loader's closure-factory
  *   format (window.__ModuleLoader__.load({ id, factory })). Platform modules
  *   (react, cordis, slots, runtime) stay external — the loader module table
@@ -49,7 +49,7 @@ function sourceAssetPath(source: string, importer: string): string {
   return resolvePath(emitted.slice(0, boundary), 'src', emitted.slice(boundary + marker.length))
 }
 
-/** Host (node) half: plain ESM, tsc-emitted types aside, just the no-op apply. */
+/** Host half, with no browser imports or third-party runtime packages. */
 const nodeConfig: UserConfig = {
   name: 'dsh-ui-harmonizer/node',
   entry: { index: 'src/index.ts' },
@@ -74,13 +74,15 @@ const clientConfig: UserConfig = {
   dts: false,
   sourcemap: true,
   clean: false,
-  external: [...PLATFORM_MODULES],
+  deps: {
+    neverBundle: [...PLATFORM_MODULES],
+    alwaysBundle: (id: string) => (PLATFORM_MODULES.includes(id as never) ? undefined : true),
+  },
   define: {
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env.MODE': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env': JSON.stringify({ MODE: process.env.NODE_ENV ?? 'production' }),
   },
-  noExternal: (id: string) => (PLATFORM_MODULES.includes(id as never) ? undefined : true),
   plugins: [
     {
       name: 'dsh-css-modules-inline',
@@ -112,6 +114,7 @@ const clientConfig: UserConfig = {
         const classMap: Record<string, string> = {}
         for (const [local, exp] of Object.entries(cssExports ?? {})) classMap[local] = exp.name
         const tagId = `${'dsh-ui-harmonizer'}/${basename(fileId)}`
+        const adapter = basename(dirname(dirname(fileId))) === 'plugins' ? basename(dirname(fileId)) : null
         return [
           `const css = ${JSON.stringify(code.toString())};`,
           `const tagId = ${JSON.stringify(tagId)};`,
@@ -119,6 +122,7 @@ const clientConfig: UserConfig = {
           '  const tag = document.createElement(\'style\');',
           '  tag.dataset.plugin = ' + JSON.stringify('dsh-ui-harmonizer') + ';',
           '  tag.dataset.pluginCss = tagId;',
+          ...(adapter ? ['  tag.dataset.enhcAdapter = ' + JSON.stringify(adapter) + ';'] : []),
           '  tag.textContent = css;',
           '  document.head.appendChild(tag);',
           '}',

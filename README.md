@@ -11,8 +11,8 @@ description: "One interface language for the Harness, plus per-plugin reconcilia
 <h1 align="center">DSH UI Harmonizer</h1>
 
 <p align="center">
-  <strong>UI harmonizer for DeepSeek Harness.</strong><br>
-  Normalizes the official UI · reconciles every plugin · settings auto-normalizer · UI customization (width, fonts, panel glide)
+  <strong>Community interface plugin for DeepSeek Harness</strong><br>
+  Adjust type, conversation width and motion. Choose which plugins to harmonize.
 </p>
 
 <p align="center">
@@ -20,7 +20,6 @@ description: "One interface language for the Harness, plus per-plugin reconcilia
   <img src="https://img.shields.io/npm/dt/dsh-ui-harmonizer?style=flat&label=total%20downloads&color=4D6BFE" alt="Total downloads">
   <a href="https://github.com/Physicolor/dsh-ui-harmonizer/stargazers"><img src="https://img.shields.io/github/stars/Physicolor/dsh-ui-harmonizer?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat" alt="MIT License">
-  <img src="https://img.shields.io/badge/DSH%200.1.x-4493F8?style=flat-square" alt="Supported: DeepSeek Harness 0.1.x">
 </p>
 
 ---
@@ -29,134 +28,102 @@ description: "One interface language for the Harness, plus per-plugin reconcilia
   The spec it enforces lives at <a href="https://physicolor.github.io/dsh-design-resources/">Physicolor/dsh-design-resources</a>.</sub>
 </p>
 
-> **TL;DR:** You installed a bunch of DSH plugins but the UI looks inconsistent? DSH UI Harmonizer uses **CSS overrides + runtime DOM coordination** to bring them back to the official design language — **non-destructive, fully reversible, zero model cost**.
+DSH UI Harmonizer applies reversible styles in the client and offers on-demand design resources on supported hosts. It makes no model calls and leaves sessions, host code and third-party source files intact.
 
-DSH UI Harmonizer is a **client-only DSH bundle plugin**. It adds no model tools and modifies no session logs — it adjusts the UI purely through official slots (`settings.section` / `settings.general.item`) and the `--dsw-*` semantic token system.
+## Using v0.10.0
 
----
+Choose a default level in Settings → UI Compatibility, then set exceptions for individual plugins. See the [changelog](#changelog) for earlier releases.
 
-## Features
-
-### 🎨 Official UI Normalization
-
-| Capability | Detail |
+| Location | Purpose |
 | --- | --- |
-| Single-line header | Moves the conversation / trajectory selector into the title row; the header collapses to one line |
-| Button capsule family | Session log, widgets, and toggle buttons unified into 32px capsules |
-| Right-rail flush rounded rect | better-sidebar panel overlay layout; the header stays put |
-| Unified settings header | Title 18/600 + description 13px + hairline divider |
-| Native-title tooltips | Raw `title` attributes render as the official dark tooltip bubble instead of the OS-native popup |
-| Turn navigator (轮次导航) reveals when it fits | The product hides it from a container query on its own slot, whose width is the conversation scroll box's content width — so any plugin's `padding-right` reservation on that box, or the right sidebar, switches the navigator off while the transcript still has room beside it. The free strip on each side is measured and published as `data-nav-room` + `--enhc-nav-free`; the navigator is re-allowed whenever it is at least 56px wide there, and keeps the product's own behaviour when it is not |
+| Settings → General | Set fonts, their scope and workspace text size. Startup and font changes respect the current width preference. |
+| General → Display | Choose a conversation width or restore automatic sizing. Independently control whether the browser can defer work on distant messages. |
+| General → Interaction → Menu and dialog motion | Complete missing entry and exit motion on recognized model pickers, menus and centered dialogs. Move the active background between settings pages. Respect reduced motion. |
+| General → Interaction → Smooth Panel Toggle | Keep the transcript and composer aligned as the sidebar moves on supported layouts. Performance depends on the host, plugins and conversation content. |
+| Settings → UI Compatibility | Choose a default and override it for each recognized community plugin. Visit a plugin page, composer or settings and return to compare sampled styles. |
 
-### ♻️ Plugin Visual Reconciliation
+Earlier hosts without Display or Interaction groups keep the corresponding controls in General. Deferred drawing requires a recognized native message list and a compatible browser. Recent turns, forms and embedded community controls retain normal rendering. Dismissal never waits for an exit effect. Sensitive or unusually complex content may disappear immediately.
 
-| Target | Approach |
-| --- | --- |
-| `dsh-better-sidebar` | Capsule-ize toggle buttons, unify panel backgrounds, coordinate layout, smooth transitions |
-| `dsh-widgets` | Matching stat capsule family, header utilities alignment |
-| `dsh-context` | Keep the 组件 rail alive under its 上下文 dashboard: the composer seat dsh-context hides is the seat the rail is mounted in, so the seat is restored clipped and zero-height while the rail is on. Its 上下文洞察 dashboard (`shell.overlay`) gets the frame back: the outlet's z-20 stacking context is raised above the z-21 header while the backdrop is up (the mask used to leave the header, and the widgets' body-portaled hover magnifier, painting over the modal), the polychrome `ContextIcon` resolves to `currentColor` in both chrome seats, and the active pills stop painting the dark theme's near-white primary fill inside the dashboard. The dashboard then wears the Settings window itself: `--dsw-radius-panel` corners, `bg-layer-2` fill, `--dsw-elevation-prominent` shadow and no border, the dialog title row (`22px` top / `24px` side inset, `16px/24px 500` title, 28px round close seat), the content column starting `54px` down at a `24px` inset, and the official card recipe (`20px` radius, `12px 14px` padding, `10px` card-list gap) on its tiles — see `docs/dialog-window-style.md` |
-| `@omdsh-dev/dsh-genui` | `render_ui` panels & tool cards: width follows the conversation content width (`--enhancer-content-width`, e.g. 840px) instead of inflating across the whole seat; fold bar long-title shrink fix with unified 11px/16px padding; 16px side-padding standard for full-width blocks (`banner`/`steps`, no box expansion); width guardrails for svg/pre/canvas/img/mermaid |
-| Third-party settings pages | Auto-fill headings, drop redundant icons, normalize spacing |
+### Compatibility levels
 
-### 🧹 Settings Auto-Normalizer ⭐
+- **Original** opts a plugin out of appearance adjustments. Global font choices, shell behavior and other plugins have separate controls.
+- **Standard** aligns neutral backgrounds, composer controls and settings text. Internal card layouts stay intact.
+- **Enhanced** adds grouped cards, grid spacing and settings rows. Only redundant, explicitly decorative artwork beside a heading is hidden. Help, status colors and accessible names remain intact. Composer buttons keep their Standard dimensions.
+- **Use default** clears an individual override. Preferences use module IDs in local browser storage. Style samples stay in page memory.
 
-When any third-party plugin adds a page to `settings.section` that doesn't follow the official spec, this plugin auto-corrects it:
+Detection uses renderer ownership, extension points and semantic structure. Unidentified pages, custom canvases and ambiguous controls may remain unchanged. Use `data-enhc-native` to exclude a subtree from generic adjustments. Model names, provider suffixes and effort labels retain their original text.
 
-| Auto-check | Fix |
-| --- | --- |
-| Missing page title | Injects an 18/600 title (from the nav label or a known mapping) |
-| Redundant icon beside the title | Removes the title-row logo, keeps plain text |
-| Title/description too tight | Unifies to 4px spacing + hairline divider |
-| Inconsistent type/size | Title 18/600, description 13/20 + `border-bottom` |
+### Compare the three levels
 
-### 🎛️ UI Customization
+In Context Insights, look at the space between the six cards first, then the corners and shadows.
 
-The "UI Customization" block under Settings → General: chat width, markdown font size, workspace scale, UI font stack and smooth panel toggle all adjust live. "Smooth panel toggle" (default on) makes the right sidebar's open/close stop re-laying out the whole frame every frame: the center track snaps to its final value and the motion is re-added as covers on the transcript column and the composer capsule, which do not force layout. Turning it off restores the original eased track.
-
----
-
-## Architecture
-
-The plugin is organised by **target**, not by file type. It exists to harmonize two
-different things at once — (a) the DSH shell itself and (b) whichever community
-plugins happen to be installed next to it — so every source file belongs to exactly
-one of four layers:
-
-| Layer | Answers | Examples |
+| Original | Standard | Enhanced |
 | --- | --- | --- |
-| `core/` | infrastructure true regardless of DSH or any plugin | state model + persistence, the Harmony Contract, i18n, DOM/React helpers |
-| `harness/` | normalizations and repairs aimed at the **DSH shell** | official control-recipe mirrors, the settings-header reconciler, the chat-width channel, the frame's column-track transition, menu width, the stylesheet keeper, native-title tooltips, the rounded center card, the turn navigator's room probe |
-| `plugins/<package>/` | adaptations written for **one** community plugin | `commandcode-provider` text normalisation, `dsh-widgets` rail squeeze + handle re-anchor, `dsh-better-sidebar` panels, `dsh-genui` width hygiene |
-| `self/` | the plugin's **own** UI | Settings → General rows, the font selector, the Harmony Doctor page |
+| ![Original surface and cards](docs/comparison/native.png) | ![Conversation background](docs/comparison/standard.png) | ![Aligned surface and card group](docs/comparison/enhanced.png) |
+| Gray surface, shadows and 8 px corners | The background follows the conversation. Cards keep their own styling. | Small cards have 16 px corners and a 10 px gap. Borders stay visible and resting shadows are removed. |
 
-Stylesheets follow the same split: 30 `.module.css` fragments with a single entry
-(`src/client/styles/index.ts`) whose **import order is the cascade order**.
+[Dark original](docs/comparison/dark-native.png) · [Dark standard](docs/comparison/dark-standard.png) · [Dark enhanced](docs/comparison/dark-enhanced.png)
 
-The rest of the contract is unchanged:
+The first two dark screenshots match because the background already matches the conversation. These measurements apply to this example. Other surfaces follow their local host controls.
 
-- **Zero model cost**: the host (node) half is a no-op; all changes happen in the browser half;
-- **Official design tokens**: all styles use the `--dsw-*` semantic tokens and follow light/dark themes automatically;
-- **Two injection channels**: static rules (CSS Modules) + dynamic `<style data-plugin>` tags;
-- **Reversible cleanup**: every `ctx.effect` returns a disposer, so stopping the plugin leaves no residue — including DOM nodes it relocated and third-party strings it rewrote;
-- **Slot integration**: `settings.general.item` / `settings.section` / `shell.overlay`.
+**Composer · Original**
 
-Guards live in `scripts/`: `tools/css-baseline.mjs` (byte-invariant of the compiled
-stylesheet), `verify-frame-track.cjs` (column-track animation + panel glide),
-`verify-rapid-toggle.cjs` (the glide's re-entrancy: overlapping toggles must leave
-no inline style, no running cover and no rail drift), `verify/settings-page.cjs`
-(Settings → General signals), `probes/harness/*` (selector and network triage).
+![Original composer](docs/comparison/bar-before.png)
 
----
+**Composer · Standard and Enhanced**
 
-## Installation
+![Aligned composer](docs/comparison/bar-after.png)
+
+The Prompt and PUA buttons already had a 28 px height and 8 px corners. Standard matches the nearby permission control, changing text from 12 to 13 px, the Prompt icon from 14 to 16 px and its gap from 6 to 4 px. Enhanced keeps the same dimensions. The plugins still handle hover, keyboard access and toggle state.
+
+### Read the compatibility report
+
+![UI Compatibility report in Chinese](docs/comparison/check.png)
+
+Run the check to see which surfaces were sampled. An unmatched rule may belong to a page you haven't opened. Visit the plugin and return to inspect the differences or export the report.
+
+### Resources for plugin authors
+
+Open Settings → UI Compatibility → Plugin development to copy a prompt, or invoke `/dsh-plugin-design` in a DSH session with skill support. The bundled provider contributes a short catalog entry. DSH loads the guide on demand and removes registration on disable. Project and user skills have priority. The [index](design/SKILL.md), [example](design/EXAMPLE.md) and [source information](design/SOURCE.md) also work as plain files.
+
+![Example composer hint using the bundled Button source](docs/comparison/example.png)
+
+Screenshots use the Web host bundled with Desktop 0.3.0-rc.3, Chromium, isolated sample sessions, dsh-context 0.82.1, dsh-prompt 0.4.41, @michengai/dsh-pua 1.0.24 and dsh-widgets 1.9.6. The last image shows a demo plugin built with the bundled resources.
+
+### Conversation space
+
+Protect reading, typing and turn navigation first. Stacked summary and Widgets use a single width. When the right sidebar opens, keep auxiliary content beside it where possible. Otherwise let the panel cover it temporarily. Restore the previous choice on close. Harness controls whether the summary is available.
+
+Read the [standalone guide for authors and agents](docs/plugin-design-guide.md) for ten placement decisions. See [settings sections](docs/settings-section-style.md) for markup. Prefer the native session panel section. Independent surfaces can request residual space through [uiHarmony 1.1](docs/conversation-rail-contract.md). Unregistered floating elements cannot be managed automatically.
+
+## Installation and development
+
+Install the published bundle in the plugin manager or use the CLI for the intended web profile.
 
 ```sh
-# via npm (plugin market)
 dsh plugin --profile web add dsh-ui-harmonizer
-
-# local development (link)
-dsh plugin --profile web add link:D:/dsh-home/plugins/harness-ui-enhancer
 ```
 
-After installing, **hard-refresh the browser** (Ctrl+Shift+R); the "UI Customization" block appears under Settings → General.
-
----
-
-## Development
+For local development, build the working tree and refresh any open pages. The published version may differ.
 
 ```sh
-pnpm install
-pnpm run build      # tsdown builds lib/
-pnpm run check      # typecheck + build
+npm run build
+npm test
 ```
 
-- `peerDependencies`: `@deepseek-ai/dsh-client-ui-slots`, `dsh-client-runtime` (provided by the DSH web profile);
-- A pure client plugin: `cordis.patch.yml` inserts the `ui-enhancer` row; the browser half is declared by `dsh.client`;
-- **Must sync after changes**: `npx tsdown` rebuild → sync into `profiles/web/node_modules/dsh-ui-harmonizer/lib/` → hard-refresh the browser.
-
----
-
-## Compatibility
-
-- DeepSeek Harness `0.1.0-rc.6` and compatible later releases through the `0.3.x` line (`engines.dsh` `>=0.1.0-rc.6 <0.4.0-0`); the `0.3.0-rc.1` client surfaces this plugin touches — slots, `Menu`/`Tooltip` primitives, React 19 — were audited against the release's upgrade guides, and the declarations now admit it instead of refusing it;
-- Integrates via official slots, coexisting with better-sidebar, dsh-widgets, dshmarket, etc. by slot order;
-- Known reconciliation targets: `dsh-better-sidebar`, `dsh-widgets`, `dsh-context`, `dsh-notification`, `dshmarket`;
-- Right-side reservations (the pinned summary's `--dps-right-space`, the widgets rail's claim) are settled in the toggle's own task, so the panel's track and the reservation never squeeze the conversation twice — see the changelog entry on the reservation riding the snap. `dsh-pinned-summary` publishes its reservation in the toggle's own microtask from its side;
-- The page fully restores to defaults after uninstall/disable — no residue.
-
----
-
-## Roadmap
-
-- **Phase 1 · Official UI Normalization** (in progress): keep fixing unfinished parts of the official UI;
-- **Phase 2 · Plugin compatibility coordinator** (in progress): detect and fix layout/style conflicts between plugins;
-- **Phase 3 · Unified visual style** (in progress): an optional style layer — the "rounded card" is live (wrapped-header model), plus title-tooltip unification; next: spacing density, more radius/animation unification;
-  - *Liquid Glass exploration*: normalization's end goal is lowering cognitive cost — unified headings and tooltips remove the micro-fatigue of switching between styles; a material layer goes further, using one consistent physical metaphor to signal elevation and interactivity so the whole page reads as a single mental model. Scope: pure CSS/token experiments on top of semantic aliases — an opt-in switch, at most a couple of large backdrop surfaces (GPU budget), honoring reduced-transparency/reduced-motion, falling back to today's solid fills where unsupported, never touching plugin sources, and only shipping if readability measurably survives it;
-- **Phase 4 · Ecosystem**: crystallize into an extensible rule-registration mechanism.
-
----
+- Under `src/client`, `core/` owns preferences and the coordination service, `harness/` adjusts the shell, `plugins/` holds existing package adapters and `self/` renders settings and diagnostics. Imports in `styles/index.ts` define the cascade order.
+- Current verification targets the web interface shipped with Desktop 0.3.0-rc.3 and Widgets 1.9.6. See `package.json` for the declared range. Older layouts have separate paths and have not all been retested.
+- [Isolated checks](scripts/verify/README.md) run against a local host installation using a disposable profile and synthetic turns. No personal account is required. `scripts/tools/css-baseline.mjs` checks compiled styles.
 
 ## Changelog
+
+### v0.10.0 — Per-plugin levels, safer drafts and embedded conversations
+
+- Choose Original, Standard or Enhanced. Detection uses host boundaries and control structure. The redesigned compatibility check shows sampled differences, details and export options.
+- Load `/dsh-plugin-design` on demand in supported hosts. The package includes design guidance, component examples and their license.
+- Removed text rewriting to prevent a feedback loop when restoring drafts such as `max`. Thanks to [christinkaka for tracing the cause in #8](https://github.com/Physicolor/dsh-ui-harmonizer/pull/8).
+- Applied [Oscar-Williams’s two selector exclusions from #6](https://github.com/Physicolor/dsh-ui-harmonizer/pull/6) to prevent a second width deduction inside sidebar conversations.
+- Improved session header spacing, sidebar transitions and optional deferred drawing for long histories. Updated both lockfiles to `js-yaml` 4.3.2.
 
 ### v0.9.7 — one page title in Settings → General (folds in the never-published panel glide)
 

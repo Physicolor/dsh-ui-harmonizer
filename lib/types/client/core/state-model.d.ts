@@ -21,11 +21,14 @@ export interface EnhancerState {
     /** Whether the font stack applies to chat prose only or the whole UI. */
     fontScope: FontScope;
     /**
-     * Snap the AppFrame's column track on a right-panel toggle and re-add the
-     * motion as compositor covers. On by default: the eased track re-lays out the
-     * whole frame every frame (`harness/chrome/instant-track.ts` has the numbers).
+     * Coordinate the sidebar, transcript and composer. The layout adapter
+     * depends on the host generation. Reduced motion suppresses extra motion.
      */
     panelGlide: boolean;
+    /** Fill motion gaps in menus and dialogs. Respects reduced motion. */
+    surfaceMotion: boolean;
+    /** Allow the browser to defer distant history where it can preserve its size. */
+    deferHistory: boolean;
 }
 /** Product defaults; the plugin applies these on boot and treats them as the neutral baseline. */
 export declare const DEFAULT_STATE: EnhancerState;

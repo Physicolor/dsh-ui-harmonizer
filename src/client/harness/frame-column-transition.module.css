@@ -32,11 +32,19 @@
  * unaffected: an element has no before-change style. The declaration is byte
  * for byte the product's own (same tokens), so nothing else about the motion
  * changes. */
-:global(html [class$='_frame']) {
+/* Conversation, editor and plugin components also use a "_frame" suffix.
+ * Only the shell grid owns an immediate rightbar column. */
+:global(html.enhc-panel-glide [class$='_frame']:has(> [data-rightbar-col], > [class$='_rightbarCol']):not([data-dragging],[data-rightbar-instant],[data-rightbar-fullscreen],[data-animating])) {
   transition: grid-template-columns var(--ds-transition-duration-slow) var(--ds-ease-in-out);
 }
-:global(html.enhc-window-resizing [class$='_frame']) {
+:global(html.enhc-panel-glide.enhc-window-resizing [class$='_frame']:has(> [data-rightbar-col], > [class$='_rightbarCol'])) {
   transition: none;
+}
+/* The session panel's own 160ms transition remains intact for a separate
+ * summary toggle. During a sidebar move the live track sets both positions. */
+:global(html.enhc-panel-glide [data-animating] [data-conversation-scroll][data-enhc-summary-track="native"]) {
+  padding-inline-end: var(--enhc-summary-inset) !important;
+  transition-property: none !important;
 }
 /* ---- …but on a RIGHT-PANEL toggle the ease is the wrong trade ------------
  *

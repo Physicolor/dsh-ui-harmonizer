@@ -41,6 +41,8 @@ export function loadState(): EnhancerState {
     if (typeof state.fontId !== 'string' || !FONT_PRESETS.some(p => p.id === state.fontId)) state.fontId = DEFAULT_STATE.fontId
     if (state.fontScope !== 'content' && state.fontScope !== 'ui') state.fontScope = DEFAULT_STATE.fontScope
     if (typeof state.panelGlide !== 'boolean') state.panelGlide = DEFAULT_STATE.panelGlide
+    if (typeof state.surfaceMotion !== 'boolean') state.surfaceMotion = DEFAULT_STATE.surfaceMotion
+    if (typeof state.deferHistory !== 'boolean') state.deferHistory = DEFAULT_STATE.deferHistory
     return withSharedWidth(state)
   } catch {
     return withSharedWidth({ ...DEFAULT_STATE })

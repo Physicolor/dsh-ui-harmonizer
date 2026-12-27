@@ -22,10 +22,12 @@ export function SettingsRow({ title, desc, control }: {
   desc: string
   control: React.ReactNode
 }): React.ReactElement {
-  return React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '16px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } }, [
+  const id = React.useId()
+  return React.createElement('div', { role: 'group', 'aria-labelledby': id, 'aria-describedby': id + '-desc',
+    style: { display: 'flex', alignItems: 'center', gap: 8, padding: '16px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } }, [
     React.createElement('div', { key: 'text', style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, paddingRight: 48 } }, [
-      React.createElement('div', { key: 'title', style: { fontSize: 14, lineHeight: '22px', color: 'var(--dsw-alias-label-primary)' } }, title),
-      React.createElement('div', { key: 'desc', style: { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' } }, desc),
+      React.createElement('div', { key: 'title', id, style: { fontSize: 14, lineHeight: '22px', color: 'var(--dsw-alias-label-primary)' } }, title),
+      React.createElement('div', { key: 'desc', id: id + '-desc', style: { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' } }, desc),
     ]),
     React.createElement('div', { key: 'control', style: { flex: 'none', maxWidth: '60%', minWidth: 0 } }, control),
   ])

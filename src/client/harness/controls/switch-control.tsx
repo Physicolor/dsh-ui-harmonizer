@@ -31,14 +31,16 @@ import { useMirrored } from '../../core/react/use-mirrored.ts'
  * @param props.onChange - called with the flipped value.
  * @returns the switch element.
  */
-export function SwitchControl({ checked, onChange }: {
+export function SwitchControl({ checked, onChange, ariaLabel }: {
   checked: boolean
+  ariaLabel: string
   onChange: (value: boolean) => void
 }): React.ReactElement {
   const [local, setLocal] = useMirrored(checked)
   return React.createElement('button', {
     type: 'button',
     role: 'switch',
+    'aria-label': ariaLabel,
     'aria-checked': local,
     className: 'uitw-switch',
     onClick: () => { const next = !local; setLocal(next); onChange(next) },

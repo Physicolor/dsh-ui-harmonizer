@@ -1,4 +1,4 @@
-# DSH UI Harmonizer bundle patch: inserts the client-only plugin row.
+# Browser styling and an optional, read-only host skill provider.
 # Applied when a profile lists this bundle in dsh.profile.bundles.
 # The row name resolves to this package (dsh.bundle patch); the browser half
 # is picked up by client-modules scanning the `dsh.client` declaration.

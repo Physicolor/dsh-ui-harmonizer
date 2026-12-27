@@ -1,90 +1,54 @@
-# Settings Section Header Design Spec
+# Settings sections in DeepSeek Harness
 
-Consume this when you build or fix a DeepSeek Harness **settings section** (`settings.section` page) so your page header (page title + page description) looks exactly like the official pages, and compose cleanly with every other plugin in the same settings panel.
+Use a plugin section for related, lasting preferences. An individual application-wide choice can use the corresponding General group. Installation, activation and connection setup belong with plugin details where the host offers a configuration form. See the [placement decisions](plugin-design-guide.md).
 
-Authoritative anchors (measured against the shipped web UI):
+## Give a setting a name and a home
 
-- Agent Presets page: `h2.<hash>_title` + `p.<hash>_intro`
-- Models page: `h2.<hash>_title` + `p.<hash>_intro`
+1. Supply a compact, recognizable navigation icon and a localized label. Check `settings.section` and `settings.section.icon` in the target host. An icon should identify the function, while the navigation text names it.
+2. Show one page heading. Write a short introduction if it clarifies scope, storage or consequences. Keep headings plain. Help buttons, connectivity state and badges that convey meaning should have their own accessible names.
+3. Group related, reversible choices in a card. Put the effect of a setting next to its control. Name switches programmatically. Preserve keyboard order, disabled states and error messages.
+4. Use the same preference wherever the setting appears. Test Chinese, English, dark appearance, zoom, a narrow dialog and reopening the panel.
 
-Both are normalized by this plugin to the table below.
+## Community reference for the 0.3 layout
 
-## The recipe
+General and other built-in sections do not all use the same typography. The values below describe the reference used by Harmonizer for recognized settings content. These are community choices based on the General layout. Read the host’s semantic tokens in the target theme.
 
-| Element | Value |
-| --- | --- |
-| Page title (`h2`) | `18px/26px`, `font-weight:600`, `color: var(--dsw-alias-label-primary)`, `margin: 0 0 -8px` |
-| Page description (`p`) | `13px/20px`, `color: var(--dsw-alias-label-tertiary)`, `margin: 0 0 12px`, `padding-bottom:12px`, bottom `1px solid var(--dsw-alias-border-l2)` (hairline) |
-| Title → description gap | **4px** |
-| Group heading (`h3`) | `13px`, `font-weight:600` (e.g. the `内置/自定义` groups on Agent Presets) |
-| Page container | `flex column`, `gap:12px`, `min-height:100%` |
-| Icon next to the title | **None** (official page titles are plain text; icons live only in the left settings nav as 16px glyphs) |
+| Part | Size / line height | Weight | Treatment |
+| --- | --- | --- | --- |
+| Page heading | 18 / 28 px | 500 | Primary label. One heading in the page body. |
+| Introduction | 13 / 20 px | 400 | Tertiary label. Preserve the writer’s content. |
+| Row label | 14 / 22 px | 400 | Primary label. Connect to the control. |
+| Description | 12 / 18 px | 400 | Tertiary label. Explain effect or scope. |
+| Card | — | — | Themed settings fill and stroke, `--dsw-radius-xl` with a 20 px fallback, 16 px side padding. |
+| Row | — | — | 16 px block padding, 8 px between content and control. Allow wrapping when needed. |
 
-TSX shape (yours to author; semantic tokens only, CSS Modules):
+Author the page with native primitives where available. Minimal accessible markup for a standalone preference follows. The string catalog supplies both languages.
 
 ```tsx
-<div className={css.section}>          {/* flex column, gap 12px, min-height 100% */}
-  <h2 className={css.title}>Page title</h2>   {/* 18px/26px/600, label-primary, margin:0 0 -8px */}
-  <p className={css.intro}>Page description</p>{/* 13px/20px, label-tertiary, margin:0 0 12px, padding-bottom:12px, border-bottom hairline */}
-  … your groups / cards / rows …
-</div>
+<section aria-labelledby="notes-title">
+  <h2 id="notes-title">{t('notes.title')}</h2>
+  <p>{t('notes.intro')}</p>
+  <div data-settings-card="">
+    <div data-settings-row="">
+      <div>
+        <label htmlFor="notes-enabled">{t('notes.save')}</label>
+        <p id="saving-effect" className="setting-description">{t('notes.effect')}</p>
+      </div>
+      <input id="notes-enabled" type="checkbox" role="switch"
+        aria-describedby="saving-effect" checked={enabled}
+        onChange={event => setEnabled(event.currentTarget.checked)} />
+    </div>
+  </div>
+</section>
 ```
 
-Class-name convention: end your semantic class names with a **stable suffix** (`_title` for the title, `_intro` for the description) so normalization rules (below) and other tooling can match them reliably. Prefix with a plugin-specific marker (`myplugin_title`) to avoid collisions. Never depend on the full hashed class name — the hash prefix changes per build; match on suffix / structure.
+## What the runtime may change
 
-## Compliance checklist
+Renderer ownership is required. The user can choose **Original**, **Standard** or **Enhanced** per plugin. A per-plugin selection wins over the global setting. To keep an individual subtree unchanged by the generic adapter, add `data-enhc-native`. No author has to depend on Harmonizer.
 
-1. **Does the page have a title?** A top-level `<h2>` (18/600). If there is only a description — or the content starts immediately — the title is missing.
-2. **Is the title plain text?** No logo/icon beside the title (official titles carry none).
-3. **Is there a page description?** A 13px tertiary paragraph with a bottom hairline under the title. Field-level captions don't count (those are in-row hints, not the page intro).
-4. **Is the spacing right?** ~4px between title and description; 12px padding + hairline below the description; content separated by the container `gap:12px`.
-5. **Are the class names stable-matchable?** `_title` for the title, `_intro` for the description.
-6. **Nothing else is hit?** Page-title selectors must be scoped to the page header (`settings.section` top), never to in-row `_title`/`_desc` elements.
+- Standard aligns recognizable page text, labels and descriptions. A page with a clear navigation label, identifiable settings content and no heading can receive a temporary heading. A later real heading supersedes it. An absent introduction is reported and left for the author.
+- Enhanced adds recognized row and card spacing, simple action styles and limited treatment for redundant, noninteractive decoration. Never mark help, state or brand meaning as purely decorative.
+- Original releases this adapter’s annotations and disables associated package-specific styles. Shared host typography and layout remain subject to the user’s General settings. Ambiguous pages are left alone.
+- The comparison in UI Compatibility samples up to 80 parts on an identified page. It lists one example per part and metric. It stores semantic roles and CSS values in memory. It cannot judge the accuracy of a description, translate arbitrary text, or infer an author’s visual intent.
 
-## What this plugin normalizes automatically
-
-The header has exactly **one** implementation, in `src/client/settings-page.ts`:
-a React recipe (`SettingsPageHeader`, used by this plugin's own pages) and a DOM
-reconciler (`mountSettingsPageHeaders`, used on everyone else's). The reconciler
-never rewrites your mark-up — it only stamps your page's **real** heading and
-description with `enhc-page-title` / `enhc-page-intro` — the same two sibling
-nodes an official page ships, with no wrapper of ours anywhere — and injects an
-`<h2 class="enhc-page-title">` only when the page has a description and no title at
-all. The distance between them is not a stylesheet constant: the reconciler measures
-your container's gap and writes `margin-top = 12px − gap` on the description, so the
-official 12px renders identically on every page. Every stylesheet rule keys on those
-two class names, so a page that already follows the recipe is left as authored.
-
-| Problem | Auto-handling |
-| --- | --- |
-| Title font weight/size off | the real heading gets `enhc-page-title` → 18/26 600 + label-primary |
-| Description font off | the real description gets `enhc-page-intro` → 13/20 tertiary + `padding-bottom:12px` + hairline |
-| Icon in the title row | `[data-slot='settings.section'] [class$='_titleRow'] > svg { display:none }` |
-| Title→description distance differs from the official one | the reconciler measures your container's gap (`display: contents` is walked up to the box that really lays it out) and writes the difference onto the description's `margin-top`, so the rendered distance is the official **12px** on every page whatever your container uses (4 / 16 / none) |
-| Your container's `padding-top`/`border-top` pushes the title down | the title gets a matching negative `margin-top`, so the title lands on the same line on every page (measured: identical viewport y across all eight pages) |
-| Missing `<h2>` but a description present | injects `<h2 class="enhc-page-title">` (18/600) labelled from the active settings-nav item (`aria-current="true"`); purely additive |
-
-Boundaries: normalization only touches the **header** (visual). It does not reorder
-your content, never moves or wraps your nodes (a foreign React tree stays intact),
-does not remove functional icons (only a logo that sits directly in the title row),
-and does not fabricate description copy (if a title is missing and no nav label can
-be resolved, it skips rather than write wrong text).
-
-## Known third-party pages
-
-| Page | Previously non-conforming | Normalized |
-| --- | --- | --- |
-| Models / Agent Presets / Bundled plugins (official) | the official pages disagree with each other (models: 16/500 title, 14/22 intro) | real `h2` + `p` stamped → 18/26 600 + 13/20 tertiary + hairline |
-| Command Code (`cc-*`, hyphens, not underscores) | 16/24 500 title, no hairline — the old `_title` suffix rules never matched | matched **structurally** (first `h2`, first description paragraph), same recipe as every other page |
-| Notifications (`dsh-notification`, `dsh_notification_*`) | description had no hairline; title–description too tight (~-6px due to gap + negative margin) | its `dsh_notification_heading` is adopted as the header box (`gap:4px`) and the subtitle is stamped `enhc-page-intro` (hairline added) |
-| Plugin market (`dshmarket`, `eGUBIq_*`) | 22px logo beside the title | direct `titleRow` svg `display:none` |
-| Side cards (`dsh-better-sidebar`, `Pz1RTq_*`) | no `<h2>` at all, only a `p.intro` | injected `h2.enhc-page-title` labelled "侧边卡片" |
-| Widgets (`dsh-widgets`) | used an inline-styled `div` pair for its header: no semantic `h2`/`p` and no class name a rule or normalizer could match | fixed in the dsh-widgets source itself (2026-09-30): `h2.dsx-page-title` + `p.dsx-page-intro` carrying the official 18/26 600 + 13/20 tertiary + hairline, so the normalizer takes over and the page gets the same 12px / same coordinates as every other page |
-
-## Recommendation for plugin authors
-
-- Always use a semantic `<h2>` for the page title and a `<p>` for the page intro, with `_title` / `_intro` class suffixes.
-- Register the whole page via `settings.section` (`{ name:'settings.section', id:'<key>', order:n, label:… }`).
-- Do not put a logo beside the title; icons belong in the settings nav (`settings.trigger`).
-- Use `--dsw-alias-*` / `--dsw-font-*` semantic tokens, never literal colors/sizes.
-- Reuse `@deepseek-ai/dsh-client-ui-primitives` components where possible.
+When testing, switch between two sections with different modes. Verify only one heading, a real label for each control, preserved links and statuses, working keyboard navigation, and restoration after opting out. The repository’s isolated test uses synthetic pages.

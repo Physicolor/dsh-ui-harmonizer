@@ -21,8 +21,8 @@
  * is identical on every page. See scripts/probe-header-geometry.mjs. */
 [data-slot='settings.section'] :global(.enhc-page-title) {
   font-size: 18px;
-  line-height: 26px;
-  font-weight: 600;
+  line-height: 28px;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
   margin: 0;
 }
@@ -36,14 +36,6 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
-/* Auto-normalizer: any plugin's settings-section title row may decorate the
- * page title with a logo/icon glyph, but every official page (models / plugins /
- * agent presets / general) is a bare 18px/600 text title. Drop a direct
- * `<svg>` that sits beside the title in a `_titleRow` so every section title
- * reads the same way (dshmarket's 22px market logo is the known case; the
- * selector is generic so any future plugin with an icon-in-title-row is
- * covered — the title text itself is untouched). */
-[data-slot='settings.section'] [class$='_titleRow'] > svg {
-  display: none;
-}
+/* Header decorations are handled by plugin-parts.ts only for opted-in pages.
+ * A status glyph or an interactive icon next to a title can carry meaning. */
 

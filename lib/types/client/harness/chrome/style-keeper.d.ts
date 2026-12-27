@@ -39,40 +39,11 @@
  *
  * WHAT IT DOES
  *
- * Snapshot every untagged stylesheet, and if one disappears, restore it after a
- * short grace period — unless a stylesheet with the same identity is already
- * back, which is exactly what happens when its owner legitimately hot-reloaded
- * and re-injected (the loader removes the tag first so the idempotent guard lets
- * the fresh CSS through). That ordering keeps HMR fresh AND survives a theft:
- * the owner is never the one being reloaded when the thief unloads.
- *
- * The restored node is left untagged, exactly as the original was, so the loader
- * keeps full ownership semantics; it is the owner's stylesheet, not ours to mark
- * or to delete — dispose therefore leaves it in place.
- *
- * WHICH SHEETS: `data-plugin-css` is the discriminator. The bundler preset stamps
- * both attributes on the tags it emits, and those belong to the loader (a hot
- * reload deletes them so the preset's own guard lets the new CSS through). A tag
- * WITHOUT `data-plugin-css` was injected by plugin code and only ever runs once —
- * including one the claim pass has ALREADY mis-adopted (it then carries
- * `data-plugin` with no `data-plugin-css`), which is exactly the state a probe
- * finds in a session that has already lost the styles.
- *
- * TRADE-OFF (documented, not hidden): a plugin disabled mid-session keeps its
- * hand-injected stylesheet until the next page load. Its DOM is unmounted at the
- * same moment, so nothing is painted with it; the alternative — losing the
- * stylesheet for every plugin still on screen — is the reported bug.
+ * Only repair an attributed, hand-injected tag of a still-active plugin when
+ * the loader marked it as belonging to a DIFFERENT module. An ordinary style
+ * removal, a theme change, HMR or a user disabling a plugin must stay removed.
+ * A simple name shared by two publishers cannot establish ownership.
  */
-/**
- * Mount the stylesheet keeper.
- *
- * Observes the whole tree for `<style>` nodes appearing (any plugin may inject
- * at any time) and disappearing (the theft), and restores the disappeared ones
- * after {@link GRACE_MS}. Nothing is written to a stylesheet's content, and no
- * attribute is added to a foreign tag, so an untouched document stays untouched.
- *
- * All state is per mount (see {@link KeeperState}), so two mounts never share
- * snapshots or timers.
- * @returns disposer: stops watching and cancels pending restores.
- */
-export declare function mountStyleKeeper(): () => void;
+import type { Compatibility } from '../../core/harmony/compatibility.ts';
+export declare function stylesheetOwner(id: string, claimant: string | undefined, live: readonly string[]): string;
+export declare function mountStyleKeeper(config: Compatibility): () => void;

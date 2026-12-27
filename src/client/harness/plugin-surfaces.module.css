@@ -1,0 +1,24 @@
+/* Only renderer-owned, measured surfaces receive these markers. */
+[data-enhc-surface="stage"] {
+  background-color: var(--dsw-alias-bg-base) !important;
+}
+[data-enhc-surface="grid"] { gap: 10px !important; }
+[data-enhc-surface="tile"] { border-radius: var(--dsw-radius-xl) !important; }
+[data-enhc-surface="compact"] { border-radius: var(--dsw-radius-lg) !important; }
+:is([data-enhc-surface="tile"], [data-enhc-surface="compact"]):not(:hover, :focus-visible, :focus-within) {
+  box-shadow: none !important;
+}
+[data-enhc-surface="trigger"] {
+  box-sizing: border-box !important;
+  height: var(--enhc-trigger-height) !important;
+  min-height: var(--enhc-trigger-height) !important;
+  padding-block: 0 !important;
+  border-radius: var(--enhc-trigger-radius) !important;
+  font-size: var(--enhc-trigger-font) !important;
+  column-gap: var(--enhc-trigger-gap) !important;
+  align-items: center !important;
+}
+[data-enhc-surface="trigger"][style*="--enhc-trigger-icon:"] svg {
+  width: var(--enhc-trigger-icon) !important;
+  height: var(--enhc-trigger-icon) !important;
+}

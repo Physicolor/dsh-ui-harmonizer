@@ -26,7 +26,7 @@ export const CHAT_WIDTH_MIN = 640
 /** The product's edge budget (24px inset + 40px handle strip + 24px safe zone per side). */
 const CHAT_WIDTH_EDGE_BUDGET = 176
 
-/** The row's upper bound (the product's own adaptive ceiling tops out at 920). */
+/** Minimum range of the stepper. The host supports wider columns. */
 export const CHAT_WIDTH_MAX = 1000
 
 /**
@@ -37,7 +37,9 @@ export const CHAT_WIDTH_MAX = 1000
 function conversationRoot(): HTMLElement | null {
   const slot = document.querySelector('[data-slot="main.conversation"], [data-slot="conversation"]')
   const scope: ParentNode = slot ?? document
-  const root = scope.querySelector('[class$="_root"][data-phase]')
+  const root = scope.querySelector('[data-conversation-content][data-conversation-variant="main"][data-content-phase="active"]')
+    ?? scope.querySelector('[data-conversation-content][data-conversation-variant="main"]')
+    ?? scope.querySelector('[class$="_root"][data-phase]')
   return root instanceof HTMLElement ? root : null
 }
 
@@ -50,16 +52,21 @@ function conversationRoot(): HTMLElement | null {
 export function clampChatWidth(width: number): number {
   const root = conversationRoot()
   const ceiling = root === null
-    ? CHAT_WIDTH_MAX
-    : Math.min(CHAT_WIDTH_MAX, Math.max(CHAT_WIDTH_MIN, root.offsetWidth - CHAT_WIDTH_EDGE_BUDGET))
+    ? Math.max(CHAT_WIDTH_MAX, Math.round(width))
+    : Math.max(CHAT_WIDTH_MIN, root.offsetWidth - CHAT_WIDTH_EDGE_BUDGET)
   return Math.min(Math.max(Math.round(width), CHAT_WIDTH_MIN), ceiling)
+}
+
+/** Keep both arrows usable after decreasing a wide preference in a small window. */
+export function stepperLimit(preference: number | null): number {
+  return Math.max(CHAT_WIDTH_MAX, preference ?? 0, (conversationRoot()?.offsetWidth ?? 0) - CHAT_WIDTH_EDGE_BUDGET)
 }
 
 /**
  * Read the product's persisted chat width.
  * @returns the stored width, or null when unset, unreadable, or not a number.
  */
-function readChatWidth(): number | null {
+export function readChatWidth(): number | null {
   try {
     const raw = localStorage.getItem(CHAT_WIDTH_KEY)
     if (raw === null) return null
@@ -73,16 +80,20 @@ function readChatWidth(): number | null {
 /**
  * Publish a width on the product's channel: the persisted key AND the inline
  * property the CSS axis reads.
- * @param width - a width already clamped by {@link clampChatWidth}.
+ * @param width - explicit user preference, or null to restore host sizing.
  */
-export function writeChatWidth(width: number): void {
+export function writeChatWidth(width: number | null): void {
+  if (width !== null && (!Number.isFinite(width) || width <= 0)) return
   try {
-    localStorage.setItem(CHAT_WIDTH_KEY, `${width}`)
+    if (width === null) localStorage.removeItem(CHAT_WIDTH_KEY)
+    else localStorage.setItem(CHAT_WIDTH_KEY, String(width))
   } catch {
     // The live property below still applies.
   }
   const root = conversationRoot()
-  if (root !== null) root.style.setProperty('--dsh-chat-user-width', `${width}px`)
+  if (root === null) return
+  if (width === null) root.style.removeProperty('--dsh-chat-user-width')
+  else root.style.setProperty('--dsh-chat-user-width', `${clampChatWidth(width)}px`)
 }
 
 /**
@@ -93,6 +104,6 @@ export function writeChatWidth(width: number): void {
 export function adoptSharedWidth(state: EnhancerState): boolean {
   const shared = readChatWidth()
   if (shared === null) return false
-  state.width = Math.min(Math.max(Math.round(shared), CHAT_WIDTH_MIN), CHAT_WIDTH_MAX)
+  state.width = Math.max(Math.round(shared), CHAT_WIDTH_MIN)
   return true
 }

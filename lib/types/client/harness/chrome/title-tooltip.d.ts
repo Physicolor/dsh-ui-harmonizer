@@ -40,4 +40,4 @@
  * disposes the previous instance.
  * @returns disposer removing listeners, timers, the bubble and the style tag.
  */
-export declare function mountTitleTooltips(): () => void;
+export declare function mountTitleTooltips(allowed?: (anchor: Element) => boolean): () => void;

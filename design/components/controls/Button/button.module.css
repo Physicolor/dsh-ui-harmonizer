@@ -1,0 +1,109 @@
+/* All geometry comes from the official Button.module.css:
+ *   .button → h36(md) / padding 0 14px / gap 4px / radius var(--dsw-radius-md) (12px) / font 14-22
+ *   .sm     → h28 / padding 0 10px / radius var(--dsw-radius-sm) (8px) / font 12-18
+ *   .icon   → 16×16 icon container
+ *   .outline→ 0.5px solid var(--dsw-alias-border-l3)
+ *   :disabled → opacity 0.4
+ * The implementation is original to this repository (variable-driven, single-class size switching), and is not a copy of the official CSS. */
+
+.button {
+  --dsh-btn-height: 36px;
+  --dsh-btn-pad-x: 14px;
+  --dsh-btn-radius: var(--dsw-radius-md);
+  --dsh-btn-font-size: 14px;
+  --dsh-btn-line-height: 22px;
+  --dsh-btn-gap: 4px;
+
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dsh-btn-gap);
+  height: var(--dsh-btn-height);
+  padding: 0 var(--dsh-btn-pad-x);
+  border: 0;
+  border-radius: var(--dsh-btn-radius);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: var(--dsh-btn-font-size);
+  line-height: var(--dsh-btn-line-height);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* The official Button.module.css defines no keyboard focus style; this value is proposed here,
+ * with the reasoning in the README's accessibility notes, mirroring the official Switch.module.css focus-visible. */
+.button:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ Size */
+
+.sm {
+  --dsh-btn-height: 28px;
+  --dsh-btn-pad-x: 10px;
+  --dsh-btn-radius: var(--dsw-radius-sm);
+  --dsh-btn-font-size: 12px;
+  --dsh-btn-line-height: 18px;
+}
+
+/* Icon-only button: the height follows sm's 28px (the Icon_container 28×28 in the official comment),
+ * while width/padding are values proposed here, as the official set offers no square variant class. */
+.iconOnly {
+  --dsh-btn-pad-x: 0;
+  width: var(--dsh-btn-height);
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------ Variants */
+
+.primary {
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.ghost:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.outline {
+  border: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.outline:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.toolbar {
+  background: var(--dsw-alias-button-tool-bar-fill);
+}
+
+.toolbar:hover:not(:disabled) {
+  background: var(--dsw-alias-button-tool-bar-hover);
+}
+
+/* ------------------------------------------------------------------ Icon */
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}

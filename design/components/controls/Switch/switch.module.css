@@ -1,0 +1,71 @@
+/* All geometry comes from the official Switch.module.css:
+ *   .switch                → 36×20 / padding 2px / border 0 / radius 10px
+ *                            corner-shape round / background var(--dsw-alias-border-l3)
+ *   .switch[aria-checked=true] → background var(--dsw-alias-brand-primary)
+ *   .switch:disabled       → cursor default + opacity 0.5
+ *   .switch:focus-visible  → outline 2px solid var(--dsw-alias-brand-primary) + offset 2px
+ *   .thumb                 → 16×16 / radius 50% / corner-shape round
+ *                            background var(--dsw-alias-label-primary-foreground)
+ *                            transition transform 120ms ease
+ *   .switch[aria-checked=true] .thumb → translateX(16px)
+ * The track radius is half its own height; `corner-shape: round` cancels out the global superellipse,
+ * which would otherwise square off both ends and fight the round thumb inside. The same goes for the thumb.
+ * The implementation is original to this repository (aria-checked drives the state), and is not a copy of the official CSS. */
+
+.switch {
+  --dsh-switch-width: 36px;
+  --dsh-switch-height: 20px;
+  --dsh-switch-pad: 2px;
+  --dsh-switch-thumb-size: 16px;
+  --dsh-switch-thumb-offset: 16px;
+  --dsh-switch-duration: 120ms;
+
+  box-sizing: border-box;
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--dsh-switch-width);
+  height: var(--dsh-switch-height);
+  padding: var(--dsh-switch-pad);
+  border: 0;
+  border-radius: 10px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l3);
+  cursor: pointer;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--dsw-alias-brand-primary);
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+.thumb {
+  display: block;
+  width: var(--dsh-switch-thumb-size);
+  height: var(--dsh-switch-thumb-size);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-primary-foreground);
+  transition: transform var(--dsh-switch-duration) ease;
+}
+
+.switch[aria-checked='true'] .thumb {
+  transform: translateX(var(--dsh-switch-thumb-offset));
+}
+
+/* The official CSS declares no reduced-motion branch for this switch. The thumb travels only 16px over 120ms,
+ * but users with vestibular sensitivity can still be affected by horizontal sliding; this follows the system
+ * preference and turns the transition off outright. Value proposed here, with the reasoning in the README's accessibility notes. */
+@media (prefers-reduced-motion: reduce) {
+  .thumb {
+    transition: none;
+  }
+}

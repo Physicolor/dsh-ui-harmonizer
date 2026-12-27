@@ -108,6 +108,7 @@ export interface DoctorReport {
   rules: {
     totalSelectors: number
     matchedInThisView: number
+    unqueryable: RuleRow[]
     /** COUNT of selectors that matched in no observed view yet. */
     deadInThisView: number
     viewsSeen: string[]
@@ -178,10 +179,14 @@ function ourSheets(): Array<{ owner: string, sheet: CSSStyleSheet }> {
     return /harmonizer|harness-ui-enhancer/iu.test(attrs)
   }
   for (const sheet of document.styleSheets) {
-    try { if (isOurs(sheet.ownerNode)) out.push({ owner: (sheet.ownerNode as HTMLElement).dataset.pluginCss ?? 'inline', sheet }) } catch { /* ignore */ }
+    try {
+      if (sheet.disabled || sheet.media.mediaText === 'not all') continue
+      if (isOurs(sheet.ownerNode)) out.push({ owner: (sheet.ownerNode as HTMLElement).dataset.pluginCss ?? 'inline', sheet })
+    } catch { /* detached stylesheet */ }
   }
   for (const sheet of document.adoptedStyleSheets ?? []) {
     try {
+      if (sheet.disabled || sheet.media.mediaText === 'not all') continue
       const ours = [...sheet.cssRules].some(r => (r.cssText ?? '').includes('--enhancer-content-width') || (r.cssText ?? '').includes('.enhc-'))
       if (ours) out.push({ owner: 'adoptedStyleSheet', sheet })
     } catch { /* ignore */ }
@@ -257,15 +262,20 @@ function auditRules(view: string): DoctorReport['rules'] {
   const seen = new Set<string>()
   const matched = new Set<string>()
   const dead: RuleRow[] = []
-  let total = 0
+  const unqueryable: RuleRow[] = []
   eachRule((selectorText, _cssText, media) => {
     for (const selector of splitSelectors(selectorText)) {
-      total++
+      // Count one selector once on both sides of the ratio. Pseudo-elements
+      // have no queryable DOM nodes. A query error is not a successful hit.
+      if (seen.has(selector)) continue
       seen.add(selector)
-      if (countMatches(selector) === 0) dead.push({ selector, media })
+      const count = selector.includes('::') ? -1 : countMatches(selector)
+      if (count < 0) unqueryable.push({ selector, media })
+      else if (count === 0) dead.push({ selector, media })
       else matched.add(selector)
     }
   })
+  const total = matched.size + dead.length
   writeLedger(view, [...matched], total)
 
   const ledger = readLedger()
@@ -276,15 +286,16 @@ function auditRules(view: string): DoctorReport['rules'] {
   // Only meaningful once more than one view has been observed: a selector that
   // has not matched in a single view is "unobserved", not "dead".
   if (viewsSeen.length > 1) {
-    for (const selector of seen) if (!matchedEver.has(selector)) deadEverywhere.push({ selector, media: null })
+    for (const row of dead) if (!matchedEver.has(row.selector)) deadEverywhere.push(row)
   }
   return {
     totalSelectors: total,
     matchedInThisView: matched.size,
     deadInThisView: dead.length,
     viewsSeen,
-    deadInEveryView: deadEverywhere.slice(0, 200),
-    deadRowsInThisView: dead.slice(0, 200),
+    unqueryable,
+    deadInEveryView: deadEverywhere,
+    deadRowsInThisView: dead,
   }
 }
 
@@ -370,8 +381,8 @@ function auditConflicts(probes: ReadonlyArray<{ target: string, property: string
   // 1. inline self-check on the elements we write to.
   const inlineTargets: Array<[HTMLElement, string]> = []
   for (const el of [document.documentElement, document.body]) {
-    for (const name of Object.keys(el.style)) {
-      if (name.startsWith('--')) inlineTargets.push([el, name])
+    for (const name of el.style) {
+      if (/^--(?:enhc|enhancer)-/.test(name)) inlineTargets.push([el, name])
     }
   }
   for (const [el, name] of inlineTargets) {
@@ -387,9 +398,13 @@ function auditConflicts(probes: ReadonlyArray<{ target: string, property: string
     if (el === null) continue
     const before = getComputedStyle(el).getPropertyValue(probe.property)
     const disabled: boolean[] = []
-    for (const { sheet } of sheets) { disabled.push(sheet.disabled); sheet.disabled = true }
-    const without = getComputedStyle(el).getPropertyValue(probe.property)
-    for (const [i, { sheet }] of sheets.entries()) sheet.disabled = disabled[i]
+    let without: string
+    try {
+      for (const { sheet } of sheets) { disabled.push(sheet.disabled); sheet.disabled = true }
+      without = getComputedStyle(el).getPropertyValue(probe.property)
+    } finally {
+      for (const [i, previous] of disabled.entries()) sheets[i].sheet.disabled = previous
+    }
     const after = getComputedStyle(el).getPropertyValue(probe.property)
     if (before === after && before === without) {
       rows.push({ property: probe.property, target: probe.target, ours: before || '(none)', winner: without || '(none)', verdict: 'redundant' })
@@ -421,11 +436,11 @@ const CONFLICT_PROBES: ReadonlyArray<{ target: string, property: string }> = [
  */
 export function runDoctor(options: { view: string, service?: HarmonyService }): DoctorReport {
   const root = getComputedStyle(document.documentElement)
-  const body = getComputedStyle(document.body)
   return {
     contractVersion: CONTRACT_VERSION,
     at: new Date().toISOString(),
-    url: location.href,
+    // Shared reports must never contain a session path, fragment or query.
+    url: location.origin === 'null' ? location.protocol : location.origin,
     view: options.view,
     material: {
       glassAware: (options.service?.glassAware() ?? false),
@@ -452,14 +467,15 @@ export function reportToMarkdown(report: DoctorReport): string {
   lines.push(`- matched in this view: ${report.rules.matchedInThisView}`)
   lines.push(`- dead in this view: ${report.rules.deadInThisView}`)
   lines.push(`- views observed: ${report.rules.viewsSeen.join(', ')}`)
-  lines.push(`- dead in EVERY observed view: ${report.rules.deadInEveryView.length}`)
+  lines.push(`- excluded from DOM counts: ${report.rules.unqueryable.length}`)
+  lines.push(`- dead in EVERY observed view: ${report.rules.viewsSeen.length > 1 ? report.rules.deadInEveryView.length : 'insufficient views'}`)
   if (report.rules.deadInEveryView.length > 0) {
     lines.push('', '| selector | media |', '| --- | --- |')
     for (const row of report.rules.deadInEveryView) lines.push(`| \`${row.selector}\` | ${row.media ?? '-'} |`)
   }
   lines.push('', '## Foreign couplings')
   lines.push('', '| plugin | kind | matches | selector |', '| --- | --- | --- | --- |')
-  for (const row of report.couplings) lines.push(`| ${row.plugin} | ${row.kind} | ${row.matches} | \`${row.selector.slice(0, 90)}\` |`)
+  for (const row of report.couplings) lines.push(`| ${row.plugin} | ${row.kind} | ${row.matches} | \`${row.selector.replaceAll('|','\\|')}\` |`)
   lines.push('', '## Conflicts / redundancy')
   lines.push('', '| verdict | property | target | ours | winner |', '| --- | --- | --- | --- | --- |')
   for (const row of report.conflicts) lines.push(`| ${row.verdict} | ${row.property} | \`${row.target}\` | ${row.ours} | ${row.winner} |`)

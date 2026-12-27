@@ -80,6 +80,7 @@ export interface DoctorReport {
     rules: {
         totalSelectors: number;
         matchedInThisView: number;
+        unqueryable: RuleRow[];
         /** COUNT of selectors that matched in no observed view yet. */
         deadInThisView: number;
         viewsSeen: string[];

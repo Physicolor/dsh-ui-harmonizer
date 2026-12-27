@@ -25,15 +25,37 @@
  * published variables.
  */
 /** Contract revision; bumped whenever a variable changes meaning. */
-export declare const CONTRACT_VERSION = "1.0";
+export declare const CONTRACT_VERSION = "1.1";
+export type RailSide = 'left' | 'right';
+export interface RailPlacement {
+    id: string;
+    width: number;
+    /** Physical inset from the corresponding viewport edge, in CSS pixels. */
+    inset: number;
+    deferred: boolean;
+}
+export interface RailBudget {
+    total: number;
+    reserved: number;
+    free: number;
+    state: 'none' | 'open' | 'partial';
+    top: number;
+    bottom: number;
+}
 /** Which physical surface a declaration is about. */
-export type HarmonySurfaceRole = 'right-rail' | 'bottom-dock' | 'frame-overlay' | 'composer-dock' | 'header-utilities' | 'settings-page' | 'other';
+export type HarmonySurfaceRole = 'right-rail' | 'left-rail' | 'bottom-dock' | 'frame-overlay' | 'composer-dock' | 'header-utilities' | 'settings-page' | 'other';
 /** One surface a plugin owns, as declared by that plugin. */
 export interface HarmonySurface {
     /** Stable id, unique per plugin (e.g. `dsh-better-sidebar:right-panel`). */
     id: string;
     /** Which surface this is. */
     role: HarmonySurfaceRole;
+    /** Numeric limits opt a rail into allocation. No registration mutates the transcript. */
+    minWidth?: number;
+    preferredWidth?: number;
+    order?: number;
+    priority?: number;
+    occupancy?: 'block' | 'float';
     /** Occupied space as a CSS length (`220px`), or omitted when floating. */
     occupies?: string;
     /** `<html>` custom property carrying that length, when the plugin publishes one. */
@@ -59,6 +81,9 @@ export interface HarmonyService {
     registerSurface: (surface: HarmonySurface) => () => void;
     /** Every currently declared surface. */
     surfaces: () => readonly HarmonySurface[];
+    railBudget: (side?: RailSide) => RailBudget;
+    railSlots: (side?: RailSide) => readonly RailPlacement[];
+    effectiveWidth: (id: string) => number;
     /** Whether the interface currently reads as translucent/glass. */
     glassAware: () => boolean;
     /**
@@ -71,7 +96,7 @@ export interface HarmonyService {
 declare module '@deepseek-ai/cordis' {
     interface Context {
         /** UI harmony contract: surface declarations + material state. */
-        uiHarmony: HarmonyService;
+        uiHarmony?: HarmonyService;
     }
 }
 /** Custom property names published on `<html>`. */

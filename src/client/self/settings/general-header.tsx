@@ -40,10 +40,16 @@ export function GeneralHeader(): React.ReactElement | null {
   React.useLayoutEffect(() => {
     const section = document.querySelector("[data-slot='settings.section']")
     if (section === null) return
-    const native = [...section.querySelectorAll('h1, h2, h3, h4, h5, h6')].some((node) => (
-      !node.hasAttribute(HEADER_MARK_ATTR) && (node.textContent ?? '').trim() === title
-    ))
-    if (native) setHasNativeTitle(true)
+    const native = [...section.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].some(node => {
+      if (node.hasAttribute(HEADER_MARK_ATTR) || !node.textContent?.trim()) return false
+      if (node.textContent.trim() === title) return true
+      // A newer host may support additional languages. Its heading outside
+      // General's nested slots already supplies the page's accessible name.
+      return !node.closest('[data-slot^="settings.general."]') &&
+        node.matches('h1,h2,[aria-level="1"],[aria-level="2"]') &&
+        !!node.closest('[data-slot-item][data-plugin^="@deepseek-ai/"]')
+    })
+    setHasNativeTitle(native)
   }, [title])
   if (hasNativeTitle) return null
   return React.createElement(SettingsPageHeader, { title, intro: getGeneralDesc() })

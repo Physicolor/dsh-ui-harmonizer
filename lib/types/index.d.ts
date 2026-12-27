@@ -1,11 +1,39 @@
-/**
- * Harness UI Enhancer — host half.
- *
- * No-op: this is a pure client (browser) bundle. All UI-enhancement work
- * (chat width, markdown fonts, sidebar scale, settings normalization,
- * cross-plugin coordination, the rounded center-column card) lives in the
- * browser half at src/client. The node half exists only so the loader has a
- * row to mount; it registers nothing and owns no services.
- */
-/** Plugin entry — no-op apply for the loader to mount. */
-export declare function apply(): void;
+interface Scope {
+    get(name: 'skills'): {
+        registerProvider?: (factory: () => Provider) => unknown;
+    } | undefined;
+}
+interface Provider {
+    name: string;
+    list(): Promise<readonly Candidate[]>;
+    get(candidate: Candidate, options: {
+        signal?: AbortSignal;
+    }): Promise<Definition | undefined>;
+}
+interface Summary {
+    name: string;
+    provider: string;
+    description: string;
+    source: 'bundled';
+    invocation: {
+        modelInvocable: true;
+        userInvocable: true;
+    };
+    resourceBase: {
+        kind: 'directory';
+        path: string;
+    };
+}
+type Candidate = Summary & {
+    rank: number;
+    locator: string;
+};
+type Definition = Summary & {
+    content: string;
+};
+interface Host {
+    inject?: (names: string[], setup: (scope: Scope) => void) => unknown;
+}
+/** Expose only a routing summary until DSH requests the guide by name. */
+export declare function apply(ctx: Host): void;
+export {};

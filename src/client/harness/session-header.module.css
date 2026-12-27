@@ -43,8 +43,7 @@
  * Keep the product's horizontal padding — the right-bar expand button sits in
  * the corner seat with `margin-right: -16px`, calibrated to the 28px right
  * padding, and a narrower one parks that button visibly off its seat. */
-:global([data-slot='conversation.header'] > header:has([class$='_titleCluster'] > [class$='_tabs'])),
-:global([data-slot='conversation.session.header'] > header) {
+:global([data-slot='conversation.header'] > header:has([data-slot='conversation.session.header'] [class$='_titleCluster'] > [class$='_tabs'][data-enhc-relocated])) {
   /* better-sidebar 0.24.1 registers its controls in the product's own header
    * seats (ctx.sidebarRight / header corner) and no longer publishes
    * --dsh-sidebar-width, so the old max(..., 90px) band that reserved room for
@@ -80,8 +79,7 @@
  * directly there produced a "hole in the glass": a see-through rectangle with no
  * backdrop-filter. Yielding the fill keeps the glass unbroken, at the cost of
  * the rail-masking trick — which the widget rail's own z-order still honours. */
-:global([data-slot='conversation.header'] > header),
-:global([data-slot='conversation.session.header'] > header) {
+:global([data-slot='conversation.header'] > header:has([data-slot='conversation.session.header']:is(:not([data-plugin]),[data-plugin^='@deepseek-ai/']))) {
   position: relative;
   z-index: 21;
   background: var(--enhc-solid-fill, var(--dsw-alias-bg-base));
@@ -92,8 +90,7 @@
  * `border-bottom: .5px solid var(--dsw-alias-border-l3)` on the header itself
  * (killed by `border-bottom: none` in the geometry rule above). Bottom spacing
  * alone separates header from content. */
-:global([data-slot='conversation.header'] > header::after),
-:global([data-slot='conversation.session.header'] > header::after) {
+:global([data-slot='conversation.header'] > header:has([data-enhc-relocated])::after) {
   content: none;
 }
 /* Session tabs (对话/轨迹) — relocated into the title row by the client half
@@ -105,7 +102,7 @@
  * the active one adds a second "_tabActive" class, so ends-with "_tab" fails
  * on the two-class active node and starts-with fails on the hash prefix —
  * must match with contains "[class*='_tab']" inside the tabs shell. */
-:global([class$='_titleCluster'] > [class$='_tabs']) {
+:global([class$='_titleCluster'] > [class$='_tabs'][data-enhc-relocated]) {
   /* The product lays this strip out for a standalone row under the header
    * (margin-top: 10px, gap 36px, padding-left 8px). The client half relocates
    * it into the title row, so cancel the vertical offset and let the cluster's
@@ -181,10 +178,10 @@
  * `height: auto` + `align-self: center` — the product stretches the tab to the
  * strip's 35px box, which would put the underline 8px under the text instead of
  * 4px; the tab then sizes to its line + the 3px the bar needs. */
-:global([class$='_titleCluster'] > [class$='_tabs'] [class$='_tabLabel']) {
+:global([class$='_titleCluster'] > [class$='_tabs'][data-enhc-relocated] [class$='_tabLabel']) {
   padding: 0;
 }
-:global([class$='_titleCluster'] > [class$='_tabs'] [class$='_viewTabs'] > button[class*='_tab']) {
+:global([class$='_titleCluster'] > [class$='_tabs'][data-enhc-relocated] [class$='_viewTabs'] > button[class*='_tab']) {
   padding: 0 10px 3px;
   margin: 0 -10px;
   height: auto;

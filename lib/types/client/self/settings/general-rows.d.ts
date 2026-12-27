@@ -8,12 +8,15 @@
  */
 import * as React from 'react';
 import type { EnhancerSurfaceProps } from './surface-props.ts';
+export type GeneralGroup = 'general' | 'display' | 'interaction';
 /**
- * The interface customization block: chat width, sidebar size, font family,
- * font scope and the right-panel glide.
+ * Render only the groups requested by this extension point.
+ * @param props.groups - General also hosts any unavailable groups.
  * @param props.state - the shared enhancer state.
  * @param props.onApply - patch applier (mutates shared state + re-applies CSS).
  * @param props.presets - font preset table handed to the selector.
  * @returns the column of rows.
  */
-export declare function SettingsGeneralRow({ state, onApply, presets }: EnhancerSurfaceProps): React.ReactElement;
+export declare function SettingsGeneralRow({ state, onApply, presets, groups }: EnhancerSurfaceProps & {
+    groups: GeneralGroup[];
+}): React.ReactElement;

@@ -1,7 +1,8 @@
 {
   "name": "dsh-ui-harmonizer",
-  "version": "0.9.7",
-  "description": "DeepSeek 设计规范：统一 Harness 界面语言，并为社区插件做针对性适配，附只读兼容性审计。",
+  "version": "0.10.0",
+  "description": "调整 Harness 字体、对话宽度与动效，按插件选择界面协调程度，检查布局和样式冲突。",
+  "title": "DeepSeek 设计规范",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -17,6 +18,7 @@
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
+    "./design/*": "./design/*",
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
@@ -29,7 +31,13 @@
     "README.md",
     "README.zh-CN.md",
     "docs/icon/*.svg",
+    "docs/comparison/*.png",
     "docs/settings-section-style.md",
+    "docs/conversation-rail-contract.md",
+    "docs/plugin-design-guide.md",
+    "design/",
+    "docs/compatibility-verification.md",
+    "scripts/verify/README.md",
     "docs/screenshot-overview.png",
     "docs/screenshot-better-sidebar.png",
     "docs/screenshot-widgets.png",
@@ -37,6 +45,16 @@
   ],
   "scripts": {
     "build": "tsdown && tsc",
+    "test": "node --test scripts/verify/harmony.test.mjs",
+    "test:compatibility": "node scripts/verify/compatibility-lab.cjs",
+    "test:surfaces": "node scripts/verify/surfaces-lab.cjs",
+    "test:design": "node scripts/verify/design-skill.mjs",
+    "test:sidebar": "node scripts/verify/sidebar-lab.cjs --candidate",
+    "test:boundaries": "node scripts/verify/sidebar-lab.cjs --candidate --boundaries && node scripts/verify/sidebar-lab.cjs --candidate --boundaries --unpinned",
+    "test:record": "node scripts/verify/record-lab.cjs",
+    "test:history": "node scripts/verify/history-lab.cjs",
+    "test:dispose": "node scripts/verify/dispose-lab.cjs",
+    "test:performance": "node scripts/verify/history-performance.cjs",
     "prepare": "tsdown && tsc"
   },
   "keywords": [
